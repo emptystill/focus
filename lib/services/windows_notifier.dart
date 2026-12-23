@@ -1,7 +1,11 @@
 import 'dart:convert';
+import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications_windows/flutter_local_notifications_windows.dart';
 import 'package:timezone/timezone.dart' as tz;
+
+import '../data/milestones.dart';
 
 /// Recordatorios en Windows (notificaciones del sistema).
 ///
@@ -54,32 +58,85 @@ class WindowsNotifier {
     return a;
   }
 
+  String _remindersJson = '[]';
+  DateTime? _openFrom;
+  List<String> _notice = const [];
+
   /// [json]: la misma lista que usa Android (id, weekday 0 = diario / 1–7 ISO,
-  /// hour, minute, title, text, action).
+  /// hour, minute, title, text, action; o kind 'motivation' / 'milestones').
   Future<void> schedule(String json) async {
+    _remindersJson = json;
+    await _reschedule();
+  }
+
+  /// Avisos durante la espera para desactivar: a los 15, 30 y 45 min.
+  /// [openFrom]: cuándo se cumple la espera (nulo = no hay solicitud).
+  Future<void> setDisableNotices(DateTime? openFrom, List<String> notice) async {
+    if (_openFrom == openFrom && listEquals(_notice, notice)) return;
+    _openFrom = openFrom;
+    _notice = notice;
+    await _reschedule();
+  }
+
+  Future<void> _reschedule() async {
     if (!await _init()) return;
     try {
       for (final p in await _plugin.pendingNotificationRequests()) {
         await _plugin.cancel(id: p.id);
       }
-      final list = (jsonDecode(json) as List<dynamic>).cast<Map<String, dynamic>>();
       final now = DateTime.now();
+      final soon = now.add(const Duration(minutes: 1));
+      Future<void> at(int id, DateTime when, String? title, String? body, String? payload) async {
+        if (!when.isAfter(soon)) return;
+        await _plugin.zonedSchedule(
+          id: id,
+          title: title,
+          body: body,
+          scheduledDate: tz.TZDateTime.from(when, tz.UTC),
+          payload: payload,
+        );
+      }
+
+      final list = (jsonDecode(_remindersJson) as List<dynamic>).cast<Map<String, dynamic>>();
       final today = DateTime(now.year, now.month, now.day);
-      for (var d = 0; d < _days; d++) {
-        final day = DateTime(today.year, today.month, today.day + d);
-        for (final r in list) {
+      final end = today.add(const Duration(days: _days));
+      final rnd = Random();
+      for (final r in list) {
+        final id = (r['id'] as num).toInt();
+        final kind = r['kind'] as String? ?? '';
+        final start = DateTime.fromMillisecondsSinceEpoch((r['streakStart'] as num?)?.toInt() ?? 0);
+        if (kind == 'milestones') {
+          final items = (r['items'] as List<dynamic>).cast<Map<String, dynamic>>();
+          for (var i = 0; i < items.length; i++) {
+            final when = start.add(Duration(hours: (items[i]['h'] as num).toInt()));
+            if (when.isAfter(end)) break;
+            await at(9000 + i, when, items[i]['title'] as String?, items[i]['text'] as String?, '');
+          }
+          continue;
+        }
+        for (var d = 0; d < _days; d++) {
+          final day = DateTime(today.year, today.month, today.day + d);
           final weekday = (r['weekday'] as num).toInt();
           if (weekday != 0 && weekday != day.weekday) continue;
-          final at = DateTime(day.year, day.month, day.day, (r['hour'] as num).toInt(), (r['minute'] as num).toInt());
-          if (!at.isAfter(now.add(const Duration(minutes: 1)))) continue;
-          await _plugin.zonedSchedule(
-            id: (r['id'] as num).toInt() * 100 + d,
-            title: r['title'] as String?,
-            body: r['text'] as String?,
-            scheduledDate: tz.TZDateTime.from(at, tz.UTC),
-            payload: r['action'] as String?,
-          );
+          final when =
+              DateTime(day.year, day.month, day.day, (r['hour'] as num).toInt(), (r['minute'] as num).toInt());
+          var title = r['title'] as String?;
+          var body = r['text'] as String?;
+          if (kind == 'motivation') {
+            final quotes = (r['quotes'] as List<dynamic>).cast<String>();
+            title = streakTitle(when.difference(start));
+            body = quotes.isEmpty ? null : quotes[rnd.nextInt(quotes.length)];
+          }
+          await at(id * 100 + d, when, title, body, r['action'] as String?);
         }
+      }
+
+      final openFrom = _openFrom;
+      if (openFrom != null && _notice.length >= 4) {
+        const title = '⏳ Desactivación en espera';
+        await at(9900, openFrom.subtract(const Duration(minutes: 30)), title, _notice[1], 'protection');
+        await at(9901, openFrom.subtract(const Duration(minutes: 15)), title, _notice[2], 'protection');
+        await at(9902, openFrom, '🔓 La espera terminó', _notice[3], 'protection');
       }
     } catch (_) {
       // Sin notificaciones no se rompe nada: la revisión sigue en la app.

@@ -93,6 +93,18 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       }
       return;
     }
+    if (action == 'protection' || action == 'cancel_disable') {
+      Navigator.of(context).popUntil((r) => r.isFirst);
+      setState(() => _index = 1);
+      if (action == 'cancel_disable' && state.disablePending) {
+        await state.cancelDisable();
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('¡Gran decisión! La protección sigue activa y cuenta como tentación superada.')),
+        );
+      }
+      return;
+    }
     String? message;
     if (action.startsWith('blocked:')) {
       message = action.substring('blocked:'.length);

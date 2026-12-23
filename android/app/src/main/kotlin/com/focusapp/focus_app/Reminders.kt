@@ -12,6 +12,7 @@ import android.os.Build
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Calendar
+import kotlin.random.Random
 
 /** Momentos en los que Focus bloqueó algo (para detectar horas de riesgo). */
 object BlockLog {
@@ -72,8 +73,50 @@ object Reminders {
 
     fun schedule(context: Context, r: JSONObject) {
         val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val trigger = nextTrigger(r.getInt("weekday"), r.getInt("hour"), r.getInt("minute"))
+        val trigger = if (r.optString("kind") == KIND_MILESTONES) {
+            nextMilestone(context, r)?.second ?: return
+        } else {
+            nextTrigger(r.getInt("weekday"), r.getInt("hour"), r.getInt("minute"))
+        }
         am.setWindow(AlarmManager.RTC_WAKEUP, trigger, WINDOW_MS, pending(context, r.getInt("id")))
+    }
+
+    private const val KIND_MOTIVATION = "motivation"
+    private const val KIND_MILESTONES = "milestones"
+    private const val HOUR_MS = 60 * 60 * 1000L
+    private const val KEY_MILESTONE_DONE = "milestone_done" // "inicio|horas" del último logro avisado
+
+    /** Inicio de la racha: el del widget (se actualiza al instante) o el del recordatorio. */
+    private fun streakStart(context: Context, r: JSONObject): Long {
+        val w = prefs(context).getLong(StreakWidget.KEY_STREAK_START, 0L)
+        return if (w > 0) w else r.optLong("streakStart", 0L)
+    }
+
+    private fun milestones(r: JSONObject): List<JSONObject> {
+        val arr = r.optJSONArray("items") ?: return emptyList()
+        return (0 until arr.length()).map { arr.getJSONObject(it) }
+    }
+
+    /** El próximo logro que aún no ha llegado y su hora. */
+    private fun nextMilestone(context: Context, r: JSONObject): Pair<JSONObject, Long>? {
+        val start = streakStart(context, r)
+        if (start <= 0) return null
+        val now = System.currentTimeMillis()
+        return milestones(r).asSequence()
+            .map { it to start + it.getLong("h") * HOUR_MS }
+            .firstOrNull { it.second > now }
+    }
+
+    /** "🔥 3 días y 5 horas de racha" (igual que streakTitle en Dart). */
+    private fun streakTitle(ms: Long): String {
+        val totalHours = ms / HOUR_MS
+        if (totalHours < 1) return "🔥 Tu racha está empezando"
+        val days = totalHours / 24
+        val hours = totalHours % 24
+        fun h(n: Long) = if (n == 1L) "1 hora" else "$n horas"
+        if (days == 0L) return "🔥 ${h(hours)} de racha"
+        val dd = if (days == 1L) "1 día" else "$days días"
+        return if (hours == 0L) "🔥 $dd de racha" else "🔥 $dd y ${h(hours)} de racha"
     }
 
     private fun cancel(context: Context, id: Int) {
@@ -106,6 +149,34 @@ object Reminders {
     }
 
     fun show(context: Context, r: JSONObject) {
+        var title = r.optString("title")
+        var text = r.optString("text")
+        when (r.optString("kind")) {
+            KIND_MOTIVATION -> {
+                val start = streakStart(context, r)
+                if (start <= 0) return
+                title = streakTitle(System.currentTimeMillis() - start)
+                val quotes = r.optJSONArray("quotes")
+                text = if (quotes != null && quotes.length() > 0) quotes.getString(Random.nextInt(quotes.length())) else ""
+            }
+            KIND_MILESTONES -> {
+                val start = streakStart(context, r)
+                if (start <= 0) return
+                val now = System.currentTimeMillis() + 60_000L // la alarma puede llegar un poco antes
+                val reached = milestones(r).lastOrNull { start + it.getLong("h") * HOUR_MS <= now } ?: return
+                val key = "$start|${reached.getLong("h")}"
+                val p = prefs(context)
+                if (p.getString(KEY_MILESTONE_DONE, "") == key) return
+                // Si el logro es viejo (p. ej. tras restaurar una copia), no se avisa.
+                if (now - (start + reached.getLong("h") * HOUR_MS) > 12 * HOUR_MS) {
+                    p.edit().putString(KEY_MILESTONE_DONE, key).apply()
+                    return
+                }
+                p.edit().putString(KEY_MILESTONE_DONE, key).apply()
+                title = reached.optString("title")
+                text = reached.optString("text")
+            }
+        }
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= 26) {
             nm.createNotificationChannel(
@@ -127,9 +198,9 @@ object Reminders {
             Notification.Builder(context)
         }
         val n = builder
-            .setContentTitle(r.optString("title"))
-            .setContentText(r.optString("text"))
-            .setStyle(Notification.BigTextStyle().bigText(r.optString("text")))
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(Notification.BigTextStyle().bigText(text))
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentIntent(open)
             .setAutoCancel(true)

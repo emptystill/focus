@@ -67,6 +67,34 @@ class SettingsScreen extends StatelessWidget {
                         value: state.riskAlerts,
                         onChanged: (v) => state.setReminders(riskOn: v),
                       ),
+                      SwitchListTile(
+                        secondary: const Text('💬', style: TextStyle(fontSize: 22)),
+                        title: const Text('Mensajes de ánimo'),
+                        subtitle: const Text('Una frase o una de tus razones, con las horas que llevas de racha.'),
+                        value: state.motivationOn,
+                        onChanged: (v) => state.setReminders(motivation: v),
+                      ),
+                      if (state.motivationOn)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                          child: SegmentedButton<int>(
+                            segments: const [
+                              ButtonSegment(value: 1, label: Text('1 al día')),
+                              ButtonSegment(value: 2, label: Text('2 al día')),
+                              ButtonSegment(value: 3, label: Text('3 al día')),
+                            ],
+                            selected: {state.motivationPerDay},
+                            showSelectedIcon: false,
+                            onSelectionChanged: (s) => state.setReminders(perDay: s.first),
+                          ),
+                        ),
+                      SwitchListTile(
+                        secondary: const Text('🏆', style: TextStyle(fontSize: 22)),
+                        title: const Text('Logros de racha'),
+                        subtitle: const Text('Te avisa al cumplir 12 horas, 1 día, 1 semana, 1 mes…'),
+                        value: state.milestonesOn,
+                        onChanged: (v) => state.setReminders(milestones: v),
+                      ),
                     ],
                   ),
                 ),

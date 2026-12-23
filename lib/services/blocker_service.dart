@@ -147,8 +147,24 @@ class BlockerService {
   }
 
   /// Windows: el guardián mide la espera desde que ve la petición.
-  Future<void> setDisableRequest(DateTime? at) async {
-    if (isWindows) await _win.setDisableRequest(at);
+  /// Avisa de la solicitud de desactivar (o de su cancelación, con [at] nulo).
+  /// [notice]: textos de la notificación de la espera, ver AppState.disableNoticeTexts.
+  Future<void> setDisableRequest(
+    DateTime? at, {
+    List<String> notice = const [],
+    DateTime? openFrom,
+    DateTime? openUntil,
+  }) async {
+    if (isWindows) {
+      await _win.setDisableRequest(at);
+      await _notifier.setDisableNotices(at == null ? null : openFrom, notice);
+      return;
+    }
+    await _safe(() => _channel.invokeMethod<bool>('setDisableNotice', {
+          'notice': notice,
+          'openFrom': openFrom?.millisecondsSinceEpoch ?? 0,
+          'openUntil': openUntil?.millisecondsSinceEpoch ?? 0,
+        }));
   }
 
   // ---------- Acciones desde notificaciones ----------

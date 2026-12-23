@@ -5,6 +5,8 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../data/milestones.dart';
+import '../data/quotes.dart';
 import '../services/blocker_service.dart';
 import 'body.dart';
 import 'insights.dart';
@@ -152,6 +154,13 @@ class AppState extends ChangeNotifier {
   int eveningAt = 21 * 60 + 30;
   bool riskAlerts = true;
 
+  /// Mensajes de ánimo con las horas de racha, [motivationPerDay] veces al día.
+  bool motivationOn = true;
+  int motivationPerDay = 2;
+
+  /// Aviso al cumplir cada logro de la racha (12 h, 1 día, 1 semana…).
+  bool milestonesOn = true;
+
   /// Horario nocturno en minutos desde medianoche.
   int nightStart = 23 * 60;
   int nightEnd = 6 * 60;
@@ -174,6 +183,9 @@ class AppState extends ChangeNotifier {
     eveningReminder = true;
     eveningAt = 21 * 60 + 30;
     riskAlerts = true;
+    motivationOn = true;
+    motivationPerDay = 2;
+    milestonesOn = true;
     final start = _prefs.getString(_kStreakStart);
     if (start == null) {
       streakStart = DateTime.now();
@@ -223,6 +235,9 @@ class AppState extends ChangeNotifier {
         eveningReminder = r['eveningOn'] as bool? ?? true;
         eveningAt = (r['eveningAt'] as num?)?.toInt() ?? 21 * 60 + 30;
         riskAlerts = r['riskOn'] as bool? ?? true;
+        motivationOn = r['motivationOn'] as bool? ?? true;
+        motivationPerDay = ((r['motivationPerDay'] as num?)?.toInt() ?? 2).clamp(1, 3);
+        milestonesOn = r['milestonesOn'] as bool? ?? true;
       } catch (_) {}
     }
     final appsRaw = _prefs.getString(_kBlockedApps);
@@ -385,6 +400,7 @@ class AppState extends ChangeNotifier {
     reasons = [for (final r in values) if (r.trim().isNotEmpty) r.trim()];
     await _prefs.setStringList(_kReasons, reasons);
     notifyListeners();
+    unawaited(_syncReminders());
   }
 
   Future<void> setLetter(String value) async {
@@ -685,12 +701,24 @@ class AppState extends ChangeNotifier {
     await _syncReminders();
   }
 
-  Future<void> setReminders({bool? morningOn, int? morning, bool? eveningOn, int? evening, bool? riskOn}) async {
+  Future<void> setReminders({
+    bool? morningOn,
+    int? morning,
+    bool? eveningOn,
+    int? evening,
+    bool? riskOn,
+    bool? motivation,
+    int? perDay,
+    bool? milestones,
+  }) async {
     morningReminder = morningOn ?? morningReminder;
     morningAt = morning ?? morningAt;
     eveningReminder = eveningOn ?? eveningReminder;
     eveningAt = evening ?? eveningAt;
     riskAlerts = riskOn ?? riskAlerts;
+    motivationOn = motivation ?? motivationOn;
+    motivationPerDay = (perDay ?? motivationPerDay).clamp(1, 3);
+    milestonesOn = milestones ?? milestonesOn;
     await _prefs.setString(
       _kReminders,
       jsonEncode({
@@ -699,6 +727,9 @@ class AppState extends ChangeNotifier {
         'eveningOn': eveningReminder,
         'eveningAt': eveningAt,
         'riskOn': riskAlerts,
+        'motivationOn': motivationOn,
+        'motivationPerDay': motivationPerDay,
+        'milestonesOn': milestonesOn,
       }),
     );
     notifyListeners();
@@ -751,7 +782,62 @@ class AppState extends ChangeNotifier {
         });
       }
     }
+    if (motivationOn) {
+      final quotes = [
+        ...kQuotes,
+        for (final r in reasons) 'Recuerda por qué empezaste: “$r”.',
+      ];
+      final times = _motivationTimes[motivationPerDay] ?? _motivationTimes[2]!;
+      for (var i = 0; i < times.length; i++) {
+        list.add({
+          'id': 30 + i,
+          'kind': 'motivation',
+          'weekday': 0,
+          'hour': times[i] ~/ 60,
+          'minute': times[i] % 60,
+          'streakStart': streakStart.millisecondsSinceEpoch,
+          'quotes': quotes,
+          'action': '',
+        });
+      }
+    }
+    if (milestonesOn) {
+      list.add({
+        'id': 90,
+        'kind': 'milestones',
+        'weekday': 0,
+        'hour': 0,
+        'minute': 0,
+        'streakStart': streakStart.millisecondsSinceEpoch,
+        'items': [for (final m in kStreakNotices) m.toJson()],
+        'action': '',
+      });
+    }
     return blocker.setReminders(jsonEncode(list));
+  }
+
+  /// Horas de los mensajes de ánimo (minutos desde medianoche) según cuántos al día.
+  static const Map<int, List<int>> _motivationTimes = {
+    1: [13 * 60],
+    2: [10 * 60 + 30, 18 * 60 + 30],
+    3: [9 * 60 + 30, 14 * 60, 19 * 60 + 30],
+  };
+
+  /// Textos de la notificación de la espera para desactivar:
+  /// [0–15 min, 15–30 min, 30–45 min, espera cumplida].
+  List<String> disableNoticeTexts(DateTime requestedAt) {
+    final days = streakDays;
+    final racha = days == 1 ? '1 día' : '$days días';
+    final reason = reasons.isEmpty ? null : reasons[requestedAt.minute % reasons.length];
+    final recuerda = reason == null ? 'Recuerda por qué empezaste.' : 'Recuerda por qué empezaste: “$reason”.';
+    final mins = confirmWindow.inMinutes;
+    return [
+      'Pediste desactivar la protección. ¿Seguro que quieres continuar? Llevas $racha de racha.',
+      'Ya pasaron 15 minutos. ¿Cómo te sientes ahora? Muchas veces las ganas ya se fueron.',
+      'Faltan pocos minutos. $recuerda Aún puedes mantener la protección.',
+      'La espera terminó. Si de verdad lo necesitas, confirma en Focus en los próximos $mins minutos. '
+          'Si no, toca «Mantener la protección».',
+    ];
   }
 
   // ---------------- Escudo avanzado ----------------
@@ -760,7 +846,12 @@ class AppState extends ChangeNotifier {
   /// (tras la espera) se permite entrar a los ajustes para desactivar Focus.
   Future<void> _syncGuard() async {
     final req = disableRequestedAt;
-    await blocker.setDisableRequest(req);
+    await blocker.setDisableRequest(
+      req,
+      notice: req == null ? const [] : disableNoticeTexts(req),
+      openFrom: req?.add(disableDelay),
+      openUntil: req?.add(disableDelay + confirmWindow),
+    );
     await blocker.setGuardConfig(
       keywords: customKeywords,
       apps: {for (final a in blockedApps.values) a.package: a.nightOnly ? 'night' : 'always'},

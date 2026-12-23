@@ -147,6 +147,16 @@ class MainActivity : FlutterActivity() {
                     result.success(true)
                 }
 
+                "setDisableNotice" -> {
+                    DisableNotice.set(
+                        this,
+                        openFrom = call.argument<Number>("openFrom")?.toLong() ?: 0L,
+                        openUntil = call.argument<Number>("openUntil")?.toLong() ?: 0L,
+                        texts = call.argument<List<String>>("notice") ?: emptyList(),
+                    )
+                    result.success(true)
+                }
+
                 "setReminders" -> {
                     Reminders.setAll(this, call.argument<String>("json") ?: "[]")
                     result.success(true)
@@ -163,6 +173,7 @@ class MainActivity : FlutterActivity() {
                     val start = call.argument<Number>("streakStart")?.toLong() ?: 0L
                     prefs().edit().putLong(StreakWidget.KEY_STREAK_START, start).apply()
                     StreakWidget.updateAll(this)
+                    Reminders.scheduleAll(this) // los logros dependen del inicio de la racha
                     result.success(true)
                 }
 
