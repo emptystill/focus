@@ -46,6 +46,15 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       DesktopShell.instance.onSos = () {
         if (mounted && !_locked) openSos(context, state);
       };
+      DesktopShell.instance.onOpenFocus = () {
+        if (!mounted) return;
+        Navigator.of(context).popUntil((r) => r.isFirst);
+        setState(() => _index = 3);
+      };
+      // Sesión en curso al abrir Focus (p. ej. tras reiniciar): vuelve el temporizador flotante.
+      if (state.focus.active && state.focus.miniOnStart) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => DesktopShell.instance.showMini());
+      }
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_locked) _unlock();

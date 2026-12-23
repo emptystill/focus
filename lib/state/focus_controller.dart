@@ -126,6 +126,15 @@ class FocusController extends ChangeNotifier {
   static const _kApps = 'focus_custom_apps';
   static const _kHistory = 'focus_history';
   static const _kLast = 'focus_last';
+  static const _kMini = 'focus_mini';
+
+  /// Abrir el temporizador flotante al empezar una sesión.
+  bool get miniOnStart => _prefs.getBool(_kMini) ?? true;
+
+  Future<void> setMiniOnStart(bool value) async {
+    await _prefs.setBool(_kMini, value);
+    notifyListeners();
+  }
 
   /// Grupos activados (por defecto, todos).
   Set<String> groups = {for (final g in kFocusGroups) g.id};

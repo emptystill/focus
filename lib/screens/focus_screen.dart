@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../data/focus_presets.dart';
+import '../services/desktop_shell.dart';
 import '../services/windows_protection.dart';
 import '../state/app_state.dart';
 import '../state/focus_controller.dart';
@@ -174,6 +175,17 @@ class _FocusScreenState extends State<FocusScreen> {
           onChanged: _mode == FocusMode.open ? null : (v) => setState(() => _strict = v),
         ),
       ),
+      if (DesktopShell.isDesktop)
+        Card(
+          child: SwitchListTile(
+            secondary: const Icon(Icons.picture_in_picture_alt),
+            title: const Text('Temporizador flotante'),
+            subtitle: const Text('Al empezar, Focus se vuelve una ventanita con el tiempo, siempre visible. '
+                'Puedes moverla a donde quieras.'),
+            value: focus.miniOnStart,
+            onChanged: focus.setMiniOnStart,
+          ),
+        ),
       const SizedBox(height: 16),
       _label(theme, 'Qué bloquear'),
       Card(
@@ -310,6 +322,7 @@ class _FocusScreenState extends State<FocusScreen> {
       if (ok != true) return;
     }
     await focus.start(mode: _mode, minutes: _minutes, cycles: _cycles, strict: strict);
+    if (focus.miniOnStart) await DesktopShell.instance.showMini();
   }
 
   String _customSummary() {
@@ -450,6 +463,15 @@ class _FocusScreenState extends State<FocusScreen> {
           label: const Text('Pausar (emergencia)'),
           onPressed: () => _pause(context),
         ),
+      if (DesktopShell.isDesktop) ...[
+        const SizedBox(height: 12),
+        OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+          icon: const Icon(Icons.picture_in_picture_alt),
+          label: const Text('Temporizador flotante'),
+          onPressed: DesktopShell.instance.showMini,
+        ),
+      ],
       const SizedBox(height: 12),
       if (focus.canStop)
         OutlinedButton.icon(

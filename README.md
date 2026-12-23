@@ -63,7 +63,7 @@ Para llevar tu racha del teléfono al PC (o al revés): **Ajustes › Copia de s
 
 - **Focus Guard**: DNS filtrado en todas tus conexiones, Chrome/Edge/Brave sin "DNS seguro" y con búsqueda segura (YouTube funciona normal, con comentarios), firewall contra DNS públicos sin filtro y tus dominios bloqueados. Si algo se cambia a mano, se vuelve a aplicar en un minuto.
 - **Bloqueo de apps y juegos** siempre o en horario nocturno.
-- **Modo concentración** (pestaña Enfoque): cuando trabajas, dibujas o estudias, bloquea redes sociales, YouTube y streaming (YouTube Music sigue permitido), juegos, chats, noticias y compras, más tus propios sitios y apps. Solo mientras dura la sesión. Tiempo fijo, Pomodoro o sin límite; pausa para emergencias; y sesiones **estrictas** que no se pueden terminar antes (la pausa, de 30 min como máximo, se suma al final).
+- **Modo concentración** (pestaña Enfoque, con temporizador flotante siempre visible): cuando trabajas, dibujas o estudias, bloquea redes sociales, YouTube y streaming (YouTube Music sigue permitido), juegos, chats, noticias y compras, más tus propios sitios y apps. Solo mientras dura la sesión. Tiempo fijo, Pomodoro o sin límite; pausa para emergencias; y sesiones **estrictas** que no se pueden terminar antes (la pausa, de 30 min como máximo, se suma al final).
 - **Misma espera de 45 min** para desactivar, medida por el propio guardián del sistema. Con la protección activa tampoco se puede desinstalar.
 - Racha, SOS, Mis razones, revisión diaria, patrones, recordatorios, Windows Hello y copia de seguridad.
 

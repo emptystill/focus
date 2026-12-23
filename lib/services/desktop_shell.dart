@@ -16,6 +16,8 @@ import 'package:window_manager/legacy.dart';
 /// - Clic derecho: Abrir, SOS y Salir.
 /// - Cerrar la ventana la esconde (los recordatorios siguen funcionando).
 /// - Arranca con Windows en segundo plano (`--tray`), si el usuario lo deja activo.
+/// - Modo mini: durante una sesión de concentración, la ventana se vuelve un
+///   temporizador pequeño, siempre visible y arrastrable (ver MiniFocusView).
 class DesktopShell with TrayListener, WindowListener {
   DesktopShell._();
 
@@ -24,6 +26,8 @@ class DesktopShell with TrayListener, WindowListener {
   static bool get isDesktop => !kIsWeb && Platform.isWindows && !Platform.environment.containsKey('FLUTTER_TEST');
 
   static const _size = Size(420, 760);
+  static const _minSize = Size(380, 560);
+  static const miniSize = Size(272, 92);
   static const _margin = 12.0;
   static const _runKey = r'HKCU\Software\Microsoft\Windows\CurrentVersion\Run';
   static const _runValue = 'Focus';
@@ -36,6 +40,66 @@ class DesktopShell with TrayListener, WindowListener {
 
   /// Lo asigna la app para abrir el SOS desde el menú de la bandeja.
   VoidCallback? onSos;
+
+  /// Lo asigna la app para ir a la pestaña Enfoque al salir del modo mini.
+  VoidCallback? onOpenFocus;
+
+  /// La ventana está en modo mini (temporizador flotante).
+  final ValueNotifier<bool> mini = ValueNotifier(false);
+
+  /// Dónde dejó la persona el temporizador (solo mientras Focus está abierto,
+  /// para que nunca aparezca fuera de la pantalla si cambian los monitores).
+  Offset? _miniPosition;
+  bool _switching = false;
+
+  /// Convierte la ventana en el temporizador flotante, sin quitar el foco a lo que estás haciendo.
+  Future<void> showMini() async {
+    if (!isDesktop || mini.value) return;
+    _switching = true;
+    try {
+      mini.value = true;
+      await windowManager.hide();
+      await windowManager.setMinimumSize(const Size(200, 70));
+      await windowManager.setSize(miniSize);
+      await windowManager.setResizable(false);
+      await windowManager.setAlwaysOnTop(true);
+      var pos = _miniPosition;
+      if (pos == null) {
+        final corner = await calcWindowPosition(miniSize, Alignment.bottomRight);
+        pos = Offset(corner.dx - _margin, corner.dy - _margin);
+      }
+      await windowManager.setPosition(pos);
+      await windowManager.show(inactive: true);
+    } catch (_) {
+    } finally {
+      _switching = false;
+    }
+  }
+
+  /// Sale del modo mini. Con [openFull], abre Focus completo en la pestaña Enfoque.
+  Future<void> closeMini({bool openFull = false}) async {
+    if (!mini.value) return;
+    _switching = true;
+    try {
+      try {
+        _miniPosition = await windowManager.getPosition();
+      } catch (_) {}
+      await windowManager.hide();
+      await windowManager.setAlwaysOnTop(false);
+      await windowManager.setResizable(true);
+      await windowManager.setSize(_size);
+      await windowManager.setMinimumSize(_minSize);
+      mini.value = false;
+    } catch (_) {
+      mini.value = false;
+    } finally {
+      _switching = false;
+    }
+    if (openFull) {
+      await show();
+      onOpenFocus?.call();
+    }
+  }
 
   String _tooltip = 'Focus';
 
@@ -53,7 +117,7 @@ class DesktopShell with TrayListener, WindowListener {
     await windowManager.waitUntilReadyToShow(
       const WindowOptions(
         size: _size,
-        minimumSize: Size(380, 560),
+        minimumSize: _minSize,
         skipTaskbar: true,
         title: 'Focus',
         titleBarStyle: TitleBarStyle.hidden,
@@ -87,6 +151,10 @@ class DesktopShell with TrayListener, WindowListener {
 
   /// Muestra la ventana abajo a la derecha de la pantalla donde está el cursor.
   Future<void> show() async {
+    if (mini.value) {
+      await closeMini(openFull: true);
+      return;
+    }
     try {
       final size = await windowManager.getSize();
       final corner = await calcWindowPosition(size, Alignment.bottomRight);
@@ -98,11 +166,19 @@ class DesktopShell with TrayListener, WindowListener {
 
   Future<void> hide() => windowManager.hide();
 
+  /// Para arrastrar el temporizador flotante.
+  Future<void> startDragging() => windowManager.startDragging();
+
   Future<void> _toggle() async {
     // El clic en el icono quita el foco a la ventana (y la esconde) justo antes:
     // ese mismo clic no debe volver a abrirla.
     final hiddenAt = _hiddenByBlurAt;
     if (hiddenAt != null && DateTime.now().difference(hiddenAt) < const Duration(milliseconds: 400)) return;
+    // Con el temporizador flotante, el clic en el icono abre Focus completo.
+    if (mini.value) {
+      await closeMini(openFull: true);
+      return;
+    }
     if (await windowManager.isVisible()) {
       await hide();
     } else {
@@ -174,12 +250,18 @@ class DesktopShell with TrayListener, WindowListener {
 
   @override
   void onWindowClose() {
-    if (!_quitting) hide();
+    if (_quitting) return;
+    if (mini.value) {
+      closeMini();
+    } else {
+      hide();
+    }
   }
 
   @override
   void onWindowBlur() {
-    if (_hold > 0 || _quitting) return;
+    // El temporizador flotante se queda visible aunque uses otras ventanas.
+    if (_hold > 0 || _quitting || mini.value || _switching) return;
     _hiddenByBlurAt = DateTime.now();
     hide();
   }

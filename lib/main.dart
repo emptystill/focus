@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'screens/home_shell.dart';
+import 'screens/mini_focus_view.dart';
 import 'services/desktop_shell.dart';
 import 'state/app_state.dart';
 import 'theme.dart';
@@ -39,15 +40,29 @@ class FocusApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: buildTheme(),
       // En pantallas anchas (PC) todo va en una columna centrada, como en el teléfono.
-      builder: (context, child) => ColoredBox(
-        color: Theme.of(context).scaffoldBackgroundColor,
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 760),
-            child: child,
+      builder: (context, child) {
+        final app = ColoredBox(
+          color: Theme.of(context).scaffoldBackgroundColor,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 760),
+              child: child,
+            ),
           ),
-        ),
-      ),
+        );
+        if (!DesktopShell.isDesktop) return app;
+        // Windows: en modo mini se ve el temporizador flotante; la app sigue viva debajo.
+        return ValueListenableBuilder<bool>(
+          valueListenable: DesktopShell.instance.mini,
+          builder: (context, mini, _) => Stack(
+            fit: StackFit.expand,
+            children: [
+              Offstage(offstage: mini, child: app),
+              if (mini) MiniFocusView(focus: state.focus),
+            ],
+          ),
+        );
+      },
       home: HomeShell(state: state),
     );
   }
