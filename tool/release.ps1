@@ -6,7 +6,9 @@
 #   3. powershell -ExecutionPolicy Bypass -File tool\release.ps1 [-Notes "Qué cambió"]
 param([string]$Notes = '')
 
-$ErrorActionPreference = 'Stop'
+# En PowerShell 5.1, 'Stop' aborta cuando un programa (gh, git, flutter) escribe en
+# stderr aunque termine bien: por eso se comprueba $LASTEXITCODE a mano.
+$ErrorActionPreference = 'Continue'
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 
@@ -15,15 +17,17 @@ $tag = "v$version"
 Write-Host "Publicando Focus $version"
 
 # --- Comprobaciones antes de compilar nada
+$exe = "dist\Focus-Setup-$version.exe"
 if (-not (Test-Path 'android\key.properties')) {
   throw 'Falta android\key.properties: sin la llave de firma, el APK no se instalaría encima de las versiones publicadas.'
 }
-& gh auth status *> $null
+& gh auth status 2>&1 | Out-Null
 if ($LASTEXITCODE -ne 0) { throw 'gh no tiene sesión iniciada (gh auth login).' }
 if (git status --porcelain) { throw 'Hay cambios sin commit. Haz commit y push antes de publicar.' }
-git fetch --quiet origin
+git fetch --quiet origin 2>&1 | Out-Null
+if ($LASTEXITCODE -ne 0) { throw 'No se pudo conectar con GitHub (git fetch).' }
 if ((git rev-parse HEAD) -ne (git rev-parse '@{u}')) { throw 'La rama local no coincide con GitHub. Haz push antes de publicar.' }
-& gh release view $tag *> $null
+& gh release view $tag 2>&1 | Out-Null
 if ($LASTEXITCODE -eq 0) { throw "La versión $tag ya existe en GitHub. Sube la versión en pubspec.yaml." }
 
 # --- Pruebas y compilación
@@ -34,11 +38,10 @@ if ($LASTEXITCODE -ne 0) { throw 'Las pruebas fallaron.' }
 if ($LASTEXITCODE -ne 0) { throw 'flutter build apk falló.' }
 New-Item -ItemType Directory -Force dist | Out-Null
 $apk = "dist\Focus-$version.apk"
-Copy-Item 'build\app\outputs\flutter-apk\app-release.apk' $apk -Force
+Copy-Item 'build\app\outputs\flutter-apk\app-release.apk' $apk -Force -ErrorAction Stop
 
 & powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'build_windows_installer.ps1')
-if ($LASTEXITCODE -ne 0) { throw 'El instalador de Windows falló.' }
-$exe = "dist\Focus-Setup-$version.exe"
+if ($LASTEXITCODE -ne 0 -or -not (Test-Path $exe)) { throw 'El instalador de Windows falló.' }
 
 # --- Publicar
 $repoUrl = (& gh repo view --json url -q .url).Trim()
