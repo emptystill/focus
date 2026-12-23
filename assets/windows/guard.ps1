@@ -1,4 +1,4 @@
-# Focus Guard (Windows) - se ejecuta como SYSTEM cada minuto y al arrancar.
+﻿# Focus Guard (Windows) - se ejecuta como SYSTEM cada minuto y al arrancar.
 #
 # Mantiene la proteccion mientras este activa:
 #   1. DNS filtrado (CleanBrowsing Adult + Cloudflare Family) en todos los adaptadores.
@@ -23,7 +23,7 @@
 param([switch]$LibraryOnly)
 
 $ErrorActionPreference = 'Continue'
-$Version = 5
+$Version = 6
 $FocusMaxHours = 12
 $FocusMaxPauseMinutes = 31   # 30 min de la app + margen
 $WaitMinutes = 45
@@ -486,7 +486,20 @@ $FocusPolicyRoots = @(
 )
 
 # Lista de bloqueo de los navegadores Chromium (muestra una pagina de "bloqueado").
+# Chrome, Edge y Brave solo releen sus politicas cuando Windows avisa de una
+# actualizacion de directivas (o cada ~15 min). Sin este aviso, un navegador ya
+# abierto sigue dejando entrar a los sitios hasta reiniciarlo.
+function Update-BrowserPolicies {
+  try {
+    if (-not ('FocusGuard.GroupPolicy' -as [type])) {
+      Add-Type -Namespace FocusGuard -Name GroupPolicy -MemberDefinition '[DllImport("userenv.dll", SetLastError = true)] public static extern bool RefreshPolicyEx(bool bMachine, uint dwOptions);'
+    }
+    if (-not [FocusGuard.GroupPolicy]::RefreshPolicyEx($true, 0)) { $Errors.Add('aviso de politicas: ' + [Runtime.InteropServices.Marshal]::GetLastWin32Error()) }
+  } catch { $Errors.Add("aviso de politicas: $_") }
+}
+
 function Set-FocusUrlPolicies($session) {
+  $changed = $false
   $block = @(); $allow = @()
   if ($null -ne $session -and -not $session.paused) { $block = @($session.domains); $allow = @($session.allow) }
   foreach ($root in $FocusPolicyRoots) {
@@ -500,6 +513,7 @@ function Set-FocusUrlPolicies($session) {
           $cur = @($props.PSObject.Properties | Where-Object { $_.Name -match '^\d+$' } | Sort-Object { [int]$_.Name } | ForEach-Object { [string]$_.Value })
         }
         if (($cur -join '|') -eq ($want -join '|')) { continue }
+        $changed = $true
         if (Test-Path $key) { Remove-Item -Path $key -Recurse -Force }
         if ($want.Count -gt 0) {
           New-Item -Path $key -Force | Out-Null
@@ -510,6 +524,7 @@ function Set-FocusUrlPolicies($session) {
       } catch { $Errors.Add("politica $($pair[0]): $_") }
     }
   }
+  if ($changed) { Update-BrowserPolicies }
 }
 
 # ---------------------------------------------------------------- proteccion
