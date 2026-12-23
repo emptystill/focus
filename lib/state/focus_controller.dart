@@ -40,6 +40,8 @@ class FocusSession {
     required this.allow,
     required this.apps,
     required this.startedAt,
+    this.paths = const [],
+    this.pathExceptions = const [],
     this.pausedAt,
     this.pausedUntil,
     this.plannedPause = Duration.zero,
@@ -54,6 +56,8 @@ class FocusSession {
   final List<String> domains;
   final List<String> allow;
   final List<String> apps;
+  final List<String> paths;
+  final List<String> pathExceptions;
   final DateTime startedAt;
 
   DateTime? pausedAt;
@@ -76,6 +80,8 @@ class FocusSession {
         'domains': domains,
         'allow': allow,
         'apps': apps,
+        'paths': paths,
+        'pathExceptions': pathExceptions,
         'startedAt': startedAt.toIso8601String(),
         'pausedAt': pausedAt?.toIso8601String(),
         'pausedUntil': pausedUntil?.toIso8601String(),
@@ -95,6 +101,8 @@ class FocusSession {
       domains: l('domains'),
       allow: l('allow'),
       apps: l('apps'),
+      paths: l('paths'),
+      pathExceptions: l('pathExceptions'),
       startedAt: d('startedAt') ?? DateTime.now(),
       pausedAt: d('pausedAt'),
       pausedUntil: d('pausedUntil'),
@@ -287,20 +295,39 @@ class FocusController extends ChangeNotifier {
   }
 
   /// Lo que se bloqueará con la configuración actual.
-  ({List<String> domains, List<String> allow, Map<String, String> apps}) get blockList {
+  ({
+    List<String> domains,
+    List<String> allow,
+    Map<String, String> apps,
+    List<String> paths,
+    List<String> pathExceptions,
+  }) get blockList {
     final domains = <String>{};
     final allow = <String>{};
     final apps = <String, String>{};
+    final paths = <String>{};
+    final except = <String>{};
     for (final g in kFocusGroups) {
       if (!groups.contains(g.id)) continue;
       domains.addAll(g.domains);
       allow.addAll(g.allow);
       apps.addAll(g.apps);
+      paths.addAll(g.paths);
+      except.addAll(g.pathExceptions);
     }
     domains.addAll(customDomains);
     apps.addAll(customApps);
-    return (domains: domains.toList(), allow: allow.toList(), apps: apps);
+    return (
+      domains: domains.toList(),
+      allow: allow.toList(),
+      apps: apps,
+      paths: paths.toList(),
+      pathExceptions: except.toList(),
+    );
   }
+
+  /// No se pudo pasar la sesión al guardián (se reintenta cada 30 s).
+  bool guardWriteFailed = false;
 
   // ---------------------------------------------------------------- ajustes
 
@@ -371,6 +398,8 @@ class FocusController extends ChangeNotifier {
       domains: list.domains,
       allow: list.allow,
       apps: list.apps.keys.toList(),
+      paths: list.paths,
+      pathExceptions: list.pathExceptions,
       startedAt: now,
     );
     lastResult = null;
@@ -493,7 +522,10 @@ class FocusController extends ChangeNotifier {
       await _changed();
       return;
     }
-    if (++_ticks % 30 == 0) await _save();
+    if (++_ticks % 30 == 0) {
+      await _save();
+      if (guardWriteFailed) await _syncGuard(); // p. ej. tras reparar Focus Guard
+    }
     unawaited(_updateTooltip());
     notifyListeners();
   }
@@ -550,6 +582,8 @@ class FocusController extends ChangeNotifier {
       'domains': s.domains,
       'allow': s.allow,
       'apps': s.apps,
+      'paths': s.paths,
+      'pathExceptions': s.pathExceptions,
       if (s.pausedAt != null)
         'pausedUntil': (s.pausedUntil ?? DateTime.now().add(const Duration(hours: 12))).toUtc().toIso8601String(),
     };
@@ -558,9 +592,13 @@ class FocusController extends ChangeNotifier {
   Future<void> _syncGuard() async {
     final payload = guardPayload();
     final json = jsonEncode(payload);
-    if (json == _lastGuardJson) return;
-    _lastGuardJson = json;
-    await _blocker.setFocusSession(payload);
+    if (json == _lastGuardJson && !guardWriteFailed) return;
+    final ok = await _blocker.setFocusSession(payload);
+    _lastGuardJson = ok ? json : null;
+    if (guardWriteFailed != !ok) {
+      guardWriteFailed = !ok;
+      if (!_disposed) notifyListeners();
+    }
   }
 
   Future<void> _syncNotices() async {

@@ -26,13 +26,17 @@ try {
   $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($users, 'ReadAndExecute', $inherit, $none, $allow)))
   Set-Acl -LiteralPath $Base -AclObject $acl
 
-  $uacl = Get-Acl -LiteralPath $UserDir
-  $uacl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($users, 'Modify', $inherit, $none, $allow)))
-  Set-Acl -LiteralPath $UserDir -AclObject $uacl
-
   # Cualquier archivo previo pasa a heredar los permisos nuevos (y deja de tener
   # permisos propios que alguien sin privilegios pudiera haber puesto).
   Get-ChildItem -LiteralPath $Base -Recurse -Force | ForEach-Object {
+    & icacls.exe $_.FullName /reset /C /Q | Out-Null
+  }
+
+  # DESPUES del /reset (antes, el /reset borraba este permiso y la app no podia
+  # escribir sus ajustes): los usuarios pueden modificar la carpeta "user".
+  & icacls.exe $UserDir /grant '*S-1-5-32-545:(OI)(CI)M' /Q | Out-Null
+  if ($LASTEXITCODE -ne 0) { throw "icacls user: $LASTEXITCODE" }
+  Get-ChildItem -LiteralPath $UserDir -Force | ForEach-Object {
     & icacls.exe $_.FullName /reset /C /Q | Out-Null
   }
 

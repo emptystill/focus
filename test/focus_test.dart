@@ -33,6 +33,8 @@ void main() {
     expect(p['domains'], contains('youtube.com'));
     expect(p['allow'], contains('music.youtube.com'));
     expect(p['apps'], contains('discord.exe'));
+    expect(p['paths'], contains(r'\steamapps\common\'));
+    expect(p['pathExceptions'], contains(r'\steamapps\common\wallpaper_engine\'));
     expect(p['strict'], isFalse);
   });
 

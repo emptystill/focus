@@ -52,7 +52,8 @@ class _FocusScreenState extends State<FocusScreen> {
     if (mounted) setState(() => _guard = s);
   }
 
-  bool get _guardReady => _guard != null && _guard!.installed && _guard!.fresh && _guard!.version >= 4;
+  bool get _guardReady =>
+      _guard != null && _guard!.installed && _guard!.fresh && _guard!.version >= 5 && _guard!.writable;
 
   Future<void> _installGuard() async {
     setState(() => _installing = true);
@@ -86,6 +87,10 @@ class _FocusScreenState extends State<FocusScreen> {
       text = 'Para bloquear sitios y apps durante la sesión, Focus necesita su guardián '
           '(el mismo de la protección). Se instala una vez con permiso de administrador.';
       button = 'Instalar Focus Guard';
+    } else if (!g.writable) {
+      text = 'Focus Guard necesita una reparación: no está recibiendo las órdenes de la app, '
+          'así que las sesiones no bloquean nada.';
+      button = 'Reparar Focus Guard';
     } else {
       text = 'El modo concentración necesita la versión nueva de Focus Guard.';
       button = 'Actualizar Focus Guard';
@@ -211,7 +216,8 @@ class _FocusScreenState extends State<FocusScreen> {
       ),
       const SizedBox(height: 8),
       Text(
-        'Se bloquearán ${list.domains.length} sitios y ${list.apps.length} apps. '
+        'Se bloquearán ${list.domains.length} sitios y ${list.apps.length} apps'
+        '${list.paths.isEmpty ? '' : ', además de tus juegos instalados'}. '
         'Para cambiar qué se bloquea, hazlo antes de empezar.',
         style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
       ),
@@ -424,10 +430,18 @@ class _FocusScreenState extends State<FocusScreen> {
       else if (onBreak)
         Text('Levántate, estírate, toma agua. Los bloqueos vuelven al terminar el descanso.',
             textAlign: TextAlign.center, style: theme.textTheme.bodyLarge)
+      else if (focus.guardWriteFailed || (_guard != null && !_guardReady))
+        Text(
+          '⚠️ Focus Guard no está recibiendo la sesión: no se está bloqueando nada. '
+          'Abre Protección › Actualizar Focus Guard.',
+          textAlign: TextAlign.center,
+          style: theme.textTheme.bodyLarge?.copyWith(color: theme.colorScheme.error),
+        )
       else
         Text(
           applied
-              ? 'Bloqueando ${s.domains.length} sitios y ${s.apps.length} apps.'
+              ? 'Bloqueando ${s.domains.length} sitios, ${s.apps.length} apps'
+                  '${s.paths.isEmpty ? '' : ' y tus juegos'}.'
               : 'Aplicando los bloqueos…',
           textAlign: TextAlign.center,
           style: theme.textTheme.bodyLarge,

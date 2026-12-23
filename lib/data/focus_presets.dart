@@ -8,7 +8,15 @@ class FocusGroup {
     this.domains = const [],
     this.allow = const [],
     this.apps = const {},
+    this.paths = const [],
+    this.pathExceptions = const [],
   });
+
+  /// Carpetas cuyos programas se cierran (p. ej. los juegos de Steam).
+  final List<String> paths;
+
+  /// Programas de esas carpetas que no son juegos (p. ej. Wallpaper Engine).
+  final List<String> pathExceptions;
 
   final String id;
   final String emoji;
@@ -52,7 +60,7 @@ const List<FocusGroup> kFocusGroups = [
     id: 'games',
     emoji: '🎮',
     title: 'Juegos y chats',
-    subtitle: 'Steam, Epic, Discord, WhatsApp, Telegram, Roblox…',
+    subtitle: 'Tus juegos de Steam, Epic, Riot, Xbox… y Discord, WhatsApp, Telegram (Wallpaper Engine sigue)',
     domains: [
       'discord.com', 'web.whatsapp.com', 'web.telegram.org', 'store.steampowered.com',
       'steamcommunity.com', 'epicgames.com', 'roblox.com', 'poki.com', 'friv.com',
@@ -74,6 +82,21 @@ const List<FocusGroup> kFocusGroups = [
       'upc.exe': 'Ubisoft Connect',
       'galaxyclient.exe': 'GOG Galaxy',
     },
+    // Los juegos son programas propios (no steam.exe): se cierran por su carpeta.
+    paths: [
+      r'\steamapps\common\',
+      r'\epic games\',
+      r'\riot games\',
+      r'\xboxgames\',
+      r'\gog galaxy\games\',
+      r'\ubisoft game launcher\games\',
+      r'\ea games\',
+    ],
+    pathExceptions: [
+      r'\steamapps\common\wallpaper_engine\',
+      r'\steamapps\common\steamworks shared\',
+      r'\epic games\launcher\',
+    ],
   ),
   FocusGroup(
     id: 'news',

@@ -154,8 +154,10 @@ class BlockerService {
   /// Windows: el guardián mide la espera desde que ve la petición.
   // ---------- Modo concentración (Windows) ----------
 
-  Future<void> setFocusSession(Map<String, dynamic>? session) async {
-    if (isWindows) await _win.setFocusSession(session);
+  /// Devuelve false si no se pudo pasar la sesión al guardián.
+  Future<bool> setFocusSession(Map<String, dynamic>? session) async {
+    if (!isWindows) return true;
+    return _win.setFocusSession(session);
   }
 
   Future<void> setFocusNotices(List<FocusNotice> notices) async {

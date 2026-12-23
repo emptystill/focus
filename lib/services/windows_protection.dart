@@ -16,7 +16,12 @@ class WindowsGuardStatus {
     this.outdated = false,
     this.version = 0,
     this.focusId,
+    this.writable = true,
   });
+
+  /// La app puede escribir sus órdenes al guardián (user\settings.json).
+  /// Versiones anteriores del instalador quitaban este permiso sin querer.
+  final bool writable;
 
   /// Versión del guardián instalado (el modo concentración necesita la 4).
   final int version;
@@ -89,6 +94,7 @@ class WindowsProtection {
     final settings = await _read(_settingsFile);
     final last = DateTime.tryParse(st['lastRun'] as String? ?? '');
     final fresh = last != null && DateTime.now().toUtc().difference(last.toUtc()) < _freshFor;
+    final writable = !installed || _canWriteSettings();
     return WindowsGuardStatus(
       installed: installed,
       active: installed && fresh && st['active'] == true,
@@ -96,13 +102,26 @@ class WindowsProtection {
       wantsOn: settings['enabled'] == true,
       disabling: settings['confirmDisable'] == true,
       errors: [for (final e in (st['errors'] as List<dynamic>? ?? const [])) e.toString()],
-      outdated: installed && fresh && ((st['version'] as num?)?.toInt() ?? 0) < _bundledVersion(),
+      outdated: installed && fresh && (((st['version'] as num?)?.toInt() ?? 0) < _bundledVersion() || !writable),
+      writable: writable,
       version: installed ? ((st['version'] as num?)?.toInt() ?? 0) : 0,
       focusId: st['focusId'] as String?,
     );
   }
 
   int? _bundled;
+
+  /// Abre los ajustes para escribir sin cambiarlos (modo "añadir").
+  bool _canWriteSettings() {
+    try {
+      final f = _settingsFile;
+      if (!f.existsSync()) return Directory(f.parent.path).existsSync();
+      f.openSync(mode: FileMode.append).closeSync();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
 
   /// Versión del guardián que trae la app ("$Version = N" en guard.ps1).
   int _bundledVersion() {

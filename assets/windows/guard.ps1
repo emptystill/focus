@@ -11,6 +11,9 @@
 #      solo mientras dura la sesion. Funciona aunque la proteccion este apagada.
 #      Las sesiones estrictas se guardan en state.json y se cumplen hasta su fin
 #      (las pausas, de 30 min como maximo, alargan la sesion).
+#      Ademas de los .exe de la lista, cierra los programas de las carpetas de
+#      juegos (p. ej. steamapps\common), salvo las excepciones (Wallpaper Engine).
+#   7. Repara el permiso de escritura de la carpeta "user" si falta.
 #
 # La app (sin permisos de administrador) solo puede escribir user\settings.json.
 # Ese archivo NO es de confianza: la espera de 45 min se mide con el reloj
@@ -20,7 +23,7 @@
 param([switch]$LibraryOnly)
 
 $ErrorActionPreference = 'Continue'
-$Version = 4
+$Version = 5
 $FocusMaxHours = 12
 $FocusMaxPauseMinutes = 31   # 30 min de la app + margen
 $WaitMinutes = 45
@@ -93,6 +96,29 @@ function Get-Prop($obj, $name, $default) {
 
 # Dominio valido para el hosts: solo letras, numeros, guiones y puntos.
 $DomainRegex = '^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$'
+
+# ---------------------------------------------------------------- permisos
+
+# La app (sin privilegios) escribe sus ajustes en "user". Versiones anteriores del
+# instalador quitaban ese permiso sin querer: se repara aqui.
+function Repair-UserDirAcl {
+  try {
+    $dir = Split-Path -Parent $SettingsPath
+    if (-not (Test-Path -LiteralPath $dir)) { return }
+    $users = New-Object System.Security.Principal.SecurityIdentifier('S-1-5-32-545')
+    $modify = [System.Security.AccessControl.FileSystemRights]::Modify
+    $acl = Get-Acl -LiteralPath $dir
+    $ok = @($acl.Access | Where-Object {
+        $_.AccessControlType -eq 'Allow' -and ($_.FileSystemRights -band $modify) -eq $modify -and
+        $_.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]) -eq $users
+      }).Count -gt 0
+    if ($ok) { return }
+    # icacls solo toca la lista de permisos (Set-Acl pide privilegios de auditoria).
+    & icacls.exe $dir /grant '*S-1-5-32-545:(OI)(CI)M' /Q | Out-Null
+    if ($LASTEXITCODE -ne 0) { $Errors.Add("permisos user: icacls $LASTEXITCODE"); return }
+    Get-ChildItem -LiteralPath $dir -Force | ForEach-Object { & icacls.exe $_.FullName /reset /C /Q | Out-Null }
+  } catch { $Errors.Add("permisos user: $_") }
+}
 
 # ---------------------------------------------------------------- DNS
 
@@ -315,6 +341,33 @@ function Stop-BlockedApps([hashtable]$apps) {
   }
 }
 
+# Cierra los programas de las carpetas de juegos de la sesion (salvo excepciones).
+function Stop-FolderApps($session) {
+  if ($null -eq $session -or $session.paused -or @($session.paths).Count -eq 0) { return }
+  foreach ($p in @(Get-Process -ErrorAction SilentlyContinue)) {
+    $path = $null
+    try { $path = $p.Path } catch {}
+    if (-not $path) { continue }
+    $lp = $path.ToLowerInvariant()
+    $exe = [IO.Path]::GetFileName($lp)
+    if ($NeverBlock -contains $exe) { continue }
+    $hit = $false
+    foreach ($f in $session.paths) { if ($lp.Contains($f)) { $hit = $true; break } }
+    if (-not $hit) { continue }
+    foreach ($x in $session.except) { if ($lp.Contains($x)) { $hit = $false; break } }
+    if (-not $hit) { continue }
+    try { Stop-Process -Id $p.Id -Force -ErrorAction Stop } catch { continue }
+    $last = $script:Notified[$exe]
+    if ($null -eq $last -or ((Get-Date) - $last).TotalMinutes -ge 5) {
+      $script:Notified[$exe] = Get-Date
+      $msgExe = Join-Path $env:SystemRoot 'System32\msg.exe'
+      if (Test-Path -LiteralPath $msgExe) {
+        & $msgExe '*' /TIME:30 "Focus cerro $exe porque estas en una sesion de concentracion. Tu puedes!" 2>$null
+      }
+    }
+  }
+}
+
 # Apps que hay que cerrar ahora: las bloqueadas (con la proteccion activa) y las de la sesion.
 function Get-AppsToClose($ctx) {
   $result = @{}
@@ -330,6 +383,9 @@ function Get-AppsToClose($ctx) {
 }
 
 # ---------------------------------------------------------------- concentracion
+
+# Carpetas (fragmentos de ruta) de juegos: con barras invertidas, sin comodines.
+$PathRegex = '^(?=.{6,200}$)[^*?"<>|]*\\[^*?"<>|]*$'
 
 function ConvertTo-CleanList($items, [string]$regex) {
   $out = New-Object System.Collections.Generic.List[string]
@@ -366,6 +422,8 @@ function Get-FocusSession($settings, $state, [datetime]$now) {
         domains = @(ConvertTo-CleanList (Get-Prop $req 'domains' @()) $DomainRegex)
         allow   = @(ConvertTo-CleanList (Get-Prop $req 'allow' @()) $DomainRegex)
         apps    = @(ConvertTo-CleanList (Get-Prop $req 'apps' @()) $ExeRegex | Where-Object { $NeverBlock -notcontains $_ })
+        paths   = @(ConvertTo-CleanList (Get-Prop $req 'paths' @()) $PathRegex)
+        except  = @(ConvertTo-CleanList (Get-Prop $req 'pathExceptions' @()) $PathRegex)
       }
       if ($null -ne $stored -and $stored.id -eq $id) {
         # Misma sesion estricta: las listas no se pueden cambiar y solo se acepta alargarla.
@@ -375,9 +433,12 @@ function Get-FocusSession($settings, $state, [datetime]$now) {
         $session.domains = @($stored.domains)
         $session.allow = @($stored.allow)
         $session.apps = @($stored.apps)
+        $session.paths = @(Get-Prop $stored 'paths' @())
+        $session.except = @(Get-Prop $stored 'except' @())
       } elseif ($strict -and $null -eq $stored) {
         $stored = [pscustomobject]@{
           id = $id; end = $session.end; domains = $session.domains; allow = $session.allow; apps = $session.apps
+          paths = $session.paths; except = $session.except
         }
       }
     }
@@ -387,6 +448,7 @@ function Get-FocusSession($settings, $state, [datetime]$now) {
     $session = [pscustomobject]@{
       id = $stored.id; end = $stored.end; strict = $true; paused = $false
       domains = @($stored.domains); allow = @($stored.allow); apps = @($stored.apps)
+      paths = @(Get-Prop $stored 'paths' @()); except = @(Get-Prop $stored 'except' @())
     }
   }
 
@@ -494,6 +556,7 @@ function Write-Status($state, $session, [datetime]$now) {
 
 # Un ciclo del guardian. $now se puede pasar para probar la espera.
 function Invoke-Guard([datetime]$now = (Get-Date).ToUniversalTime()) {
+  Repair-UserDirAcl
 
   $settings = Read-JsonFile $SettingsPath
   if ($null -eq $settings) { $settings = [pscustomobject]@{ enabled = $false } }
@@ -582,6 +645,7 @@ function Watch-Guard($ctx, [int]$seconds = 50) {
       }
     }
     Stop-BlockedApps (Get-AppsToClose $ctx)
+    Stop-FolderApps $ctx.session
     Start-Sleep -Seconds 3
   }
 }
