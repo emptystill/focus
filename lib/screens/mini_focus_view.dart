@@ -131,10 +131,15 @@ class MiniFocusView extends StatelessWidget {
     );
   }
 
-  Widget _button(IconData icon, String tooltip, VoidCallback onPressed) => IconButton(
-        icon: Icon(icon, size: 20),
-        tooltip: tooltip,
-        visualDensity: VisualDensity.compact,
-        onPressed: onPressed,
+  // Sin tooltip: en una ventana de 92 px de alto el globo de ayuda no cabe y la tapaba entera.
+  // La descripción queda para los lectores de pantalla.
+  Widget _button(IconData icon, String label, VoidCallback onPressed) => Semantics(
+        label: label,
+        button: true,
+        child: IconButton(
+          icon: Icon(icon, size: 20),
+          visualDensity: VisualDensity.compact,
+          onPressed: onPressed,
+        ),
       );
 }

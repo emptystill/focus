@@ -32,7 +32,7 @@ void main() {
     await tester.runAsync(() => focus.pause(const Duration(minutes: 10)));
     await tester.pump();
     expect(find.textContaining('vuelve en'), findsOneWidget);
-    expect(find.byTooltip('Reanudar'), findsOneWidget);
+    expect(find.byIcon(Icons.play_arrow), findsOneWidget);
     focus.dispose();
   });
 
@@ -50,7 +50,8 @@ void main() {
     await tester.runAsync(() => focus.start(mode: FocusMode.timer, minutes: 120, strict: true));
     await show(tester, focus);
     expect(find.textContaining(RegExp(r'^(2:00:00|1:59:)')), findsOneWidget);
-    expect(find.byTooltip('Pausar 10 min (emergencia)'), findsOneWidget);
+    expect(find.byIcon(Icons.pause), findsOneWidget);
+    expect(find.byType(Tooltip), findsNothing); // no cabe en la ventanita
     focus.dispose();
   });
 }
