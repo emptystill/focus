@@ -105,10 +105,9 @@ const List<FocusGroup> kFocusGroups = [
     subtitle: 'Mercado Libre, Amazon, Temu, Shein, sitios de noticias…',
     domains: [
       'mercadolibre.com', 'mercadolibre.com.co', 'mercadolibre.com.mx', 'mercadolibre.com.ar',
-      'amazon.com', 'temu.com', 'aliexpress.com', 'shein.com', 'ebay.com', 'falabella.com',
+      'amazon.com', 'amazon.com.mx', 'amazon.es', 'temu.com', 'aliexpress.com', 'shein.com', 'ebay.com', 'falabella.com',
       'cnn.com', 'bbc.com', 'infobae.com', 'eltiempo.com', 'elespectador.com', 'semana.com',
       'elpais.com', 'nytimes.com', 'news.google.com',
     ],
-    allow: ['aws.amazon.com'],
   ),
 ];

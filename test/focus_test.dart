@@ -38,6 +38,17 @@ void main() {
     expect(p['strict'], isFalse);
   });
 
+  test('solo YouTube tiene excepciones: el resto se bloquea también en hosts', () async {
+    await focus.start(mode: FocusMode.timer, minutes: 50);
+    final p = focus.guardPayload()!;
+    final domains = List<String>.from(p['domains'] as List);
+    final allow = List<String>.from(p['allow'] as List);
+    expect(domains, containsAll(['amazon.com', 'amazon.com.mx', 'mercadolibre.com.co']));
+    // El guardián no pone en hosts un dominio con un subdominio permitido.
+    final soft = domains.where((d) => allow.any((a) => a.endsWith('.$d'))).toList();
+    expect(soft, ['youtube.com']);
+  });
+
   test('sesión estricta: no se puede terminar y la pausa máxima es 30 min', () async {
     await focus.start(mode: FocusMode.timer, minutes: 50, strict: true);
     final endBefore = focus.session!.phases.first.end!;
