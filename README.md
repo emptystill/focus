@@ -41,7 +41,7 @@ Para llevar tu racha del teléfono al PC (o al revés): **Ajustes › Copia de s
 | Función | Detalle |
 |---|---|
 | **Bloqueo en todo el teléfono** | VPN local que solo filtra DNS: funciona en todos los navegadores y apps. No envía tus datos a ningún servidor propio. |
-| **Doble filtro** | Lista local (dominios, palabras clave y tus sitios) + DNS familiar gratuito ([CleanBrowsing Adult Filter](https://cleanbrowsing.org/filters/), con Cloudflare 1.1.1.3 de respaldo), que además fuerza la búsqueda segura en Google, Bing y YouTube. |
+| **Doble filtro** | Lista local (dominios, palabras clave y tus sitios) + DNS familiar gratuito ([CleanBrowsing Adult Filter](https://cleanbrowsing.org/filters/), con Cloudflare 1.1.1.3 de respaldo), que además fuerza la búsqueda segura en Google y Bing. |
 | **Anti-evasión** | Bloquea los "DNS seguros" (DoH) de Chrome y Firefox, se reactiva al reiniciar el teléfono y avisa si se apaga desde Ajustes. |
 | **Espera obligatoria** | Para desactivar hay que esperar 45 min. Si te arrepientes o no confirmas a tiempo, cuenta como *tentación superada*. |
 | **Racha** | Días, horas y minutos limpios, anillo hacia el siguiente hito (1, 3, 7, 14, 21, 30, 60, 90, 180 y 365 días) y mejor racha. |
@@ -61,7 +61,7 @@ Para llevar tu racha del teléfono al PC (o al revés): **Ajustes › Copia de s
 
 ### Windows
 
-- **Focus Guard**: DNS filtrado en todas tus conexiones, Chrome/Edge/Brave sin "DNS seguro" y con búsqueda segura y YouTube restringido, firewall contra DNS públicos sin filtro y tus dominios bloqueados. Si algo se cambia a mano, se vuelve a aplicar en un minuto.
+- **Focus Guard**: DNS filtrado en todas tus conexiones, Chrome/Edge/Brave sin "DNS seguro" y con búsqueda segura (YouTube funciona normal, con comentarios), firewall contra DNS públicos sin filtro y tus dominios bloqueados. Si algo se cambia a mano, se vuelve a aplicar en un minuto.
 - **Bloqueo de apps y juegos** siempre o en horario nocturno.
 - **Misma espera de 45 min** para desactivar, medida por el propio guardián del sistema. Con la protección activa tampoco se puede desinstalar.
 - Racha, SOS, Mis razones, revisión diaria, patrones, recordatorios, Windows Hello y copia de seguridad.

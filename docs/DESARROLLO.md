@@ -41,7 +41,7 @@ Al pulsar **Activar protección**, Windows pide permiso de administrador una vez
 | Capa | Qué hace |
 |---|---|
 | DNS | CleanBrowsing Adult + Cloudflare Family (IPv4 e IPv6) en todos los adaptadores conectados; guarda los DNS anteriores para devolverlos al desactivar. |
-| Navegadores | Políticas de Chrome, Edge y Brave: sin "DNS seguro", SafeSearch de Google (y Bing en Edge), YouTube restringido; Brave sin ventanas Tor; Firefox sin DoH. El modo incógnito **se permite** (decisión del usuario). |
+| Navegadores | Políticas de Chrome, Edge y Brave: sin "DNS seguro", SafeSearch de Google (y Bing en Edge); YouTube **no** se restringe (desde guard v3: ocultaba comentarios y videos normales); Brave sin ventanas Tor; Firefox sin DoH. El modo incógnito **se permite** (decisión del usuario). |
 | hosts | Servidores DoH y tus dominios bloqueados, en un bloque marcado `# >>> Focus`. |
 | Firewall | Bloquea DNS públicos sin filtro (Google, Cloudflare 1.1.1.1, Quad9, OpenDNS, AdGuard, NextDNS…) y DNS sobre TLS/QUIC (puerto 853). |
 | Apps bloqueadas | Protección › Bloqueo de apps: programas o juegos siempre o solo de noche. Mientras hay alguno activo, el guardián vigila ~50 s de cada minuto y los cierra en ~3 s con un aviso (`msg.exe`). Nunca cierra Explorer, Focus ni procesos del sistema. |

@@ -129,8 +129,8 @@ class _ProtectionScreenState extends State<ProtectionScreen> {
     final color = active ? kSuccess : kDanger;
     final String subtitle;
     if (active && state.blocker.isWindows) {
-      subtitle = 'Contenido explícito bloqueado en este PC: DNS filtrado, búsqueda segura '
-          'y YouTube restringido en Chrome, Edge y Brave.';
+      subtitle = 'Contenido explícito bloqueado en este PC: DNS filtrado y búsqueda segura '
+          'en Chrome, Edge y Brave.';
     } else if (active) {
       subtitle = 'Contenido explícito bloqueado en todo el teléfono.\n'
           '${status.blockedCount} intentos de acceso bloqueados hasta ahora.';
@@ -301,7 +301,7 @@ class _ProtectionScreenState extends State<ProtectionScreen> {
             const SizedBox(height: 8),
             const Text(
               '• DNS filtrado en todas tus conexiones (Wi‑Fi y cable).\n'
-              '• Chrome, Edge y Brave sin "DNS seguro", con búsqueda segura y YouTube restringido.\n'
+              '• Chrome, Edge y Brave sin "DNS seguro", con búsqueda segura.\n'
               '• Firewall: bloquea los DNS públicos que no filtran.\n'
               '• Si cambias algo a mano, Focus Guard lo vuelve a poner en un minuto.',
             ),

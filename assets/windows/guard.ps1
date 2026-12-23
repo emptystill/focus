@@ -2,8 +2,8 @@
 #
 # Mantiene la proteccion mientras este activa:
 #   1. DNS filtrado (CleanBrowsing Adult + Cloudflare Family) en todos los adaptadores.
-#   2. Reglas de Chrome, Edge, Brave y Firefox: sin "DNS seguro", busqueda segura,
-#      YouTube restringido.
+#   2. Reglas de Chrome, Edge, Brave y Firefox: sin "DNS seguro" y busqueda segura.
+#      (YouTube NO se restringe: ocultaba comentarios y videos normales.)
 #   3. Archivo hosts: servidores DoH y los dominios que el usuario bloquea.
 #   4. Firewall: bloquea DNS publicos no filtrados y DNS-over-TLS (puerto 853).
 #   5. Apps bloqueadas (siempre o en horario nocturno): las cierra en ~3 s.
@@ -16,7 +16,7 @@
 param([switch]$LibraryOnly)
 
 $ErrorActionPreference = 'Continue'
-$Version = 2
+$Version = 3
 $WaitMinutes = 45
 $ConfirmMinutes = 12   # 10 min de la app + margen por la ejecucion cada minuto
 
@@ -151,20 +151,27 @@ function Restore-Dns($state) {
 $Policies = @(
   @{ Path = 'HKLM:\SOFTWARE\Policies\Google\Chrome'; Name = 'DnsOverHttpsMode'; Value = 'off'; Type = 'String' },
   @{ Path = 'HKLM:\SOFTWARE\Policies\Google\Chrome'; Name = 'ForceGoogleSafeSearch'; Value = 1; Type = 'DWord' },
-  @{ Path = 'HKLM:\SOFTWARE\Policies\Google\Chrome'; Name = 'ForceYouTubeRestrict'; Value = 1; Type = 'DWord' },
   @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge'; Name = 'DnsOverHttpsMode'; Value = 'off'; Type = 'String' },
   @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge'; Name = 'ForceGoogleSafeSearch'; Value = 1; Type = 'DWord' },
-  @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge'; Name = 'ForceYouTubeRestrict'; Value = 1; Type = 'DWord' },
   @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge'; Name = 'ForceBingSafeSearch'; Value = 2; Type = 'DWord' },
   @{ Path = 'HKLM:\SOFTWARE\Policies\BraveSoftware\Brave'; Name = 'DnsOverHttpsMode'; Value = 'off'; Type = 'String' },
   @{ Path = 'HKLM:\SOFTWARE\Policies\BraveSoftware\Brave'; Name = 'ForceGoogleSafeSearch'; Value = 1; Type = 'DWord' },
-  @{ Path = 'HKLM:\SOFTWARE\Policies\BraveSoftware\Brave'; Name = 'ForceYouTubeRestrict'; Value = 1; Type = 'DWord' },
   @{ Path = 'HKLM:\SOFTWARE\Policies\BraveSoftware\Brave'; Name = 'TorDisabled'; Value = 1; Type = 'DWord' },
   @{ Path = 'HKLM:\SOFTWARE\Policies\Mozilla\Firefox\DNSOverHTTPS'; Name = 'Enabled'; Value = 0; Type = 'DWord' },
   @{ Path = 'HKLM:\SOFTWARE\Policies\Mozilla\Firefox\DNSOverHTTPS'; Name = 'Locked'; Value = 1; Type = 'DWord' }
 )
 
+# Reglas que versiones anteriores ponian y ya no se usan: se quitan.
+$OldPolicies = @(
+  @{ Path = 'HKLM:\SOFTWARE\Policies\Google\Chrome'; Name = 'ForceYouTubeRestrict' },
+  @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge'; Name = 'ForceYouTubeRestrict' },
+  @{ Path = 'HKLM:\SOFTWARE\Policies\BraveSoftware\Brave'; Name = 'ForceYouTubeRestrict' }
+)
+
 function Apply-Policies {
+  foreach ($p in $OldPolicies) {
+    Remove-ItemProperty -Path $p.Path -Name $p.Name -ErrorAction SilentlyContinue
+  }
   foreach ($p in $Policies) {
     try {
       if (-not (Test-Path $p.Path)) { New-Item -Path $p.Path -Force | Out-Null }
@@ -177,7 +184,7 @@ function Apply-Policies {
 }
 
 function Remove-Policies {
-  foreach ($p in $Policies) {
+  foreach ($p in $Policies + $OldPolicies) {
     Remove-ItemProperty -Path $p.Path -Name $p.Name -ErrorAction SilentlyContinue
   }
 }
