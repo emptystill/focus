@@ -7,6 +7,10 @@
 #   3. Archivo hosts: servidores DoH y los dominios que el usuario bloquea.
 #   4. Firewall: bloquea DNS publicos no filtrados y DNS-over-TLS (puerto 853).
 #   5. Apps bloqueadas (siempre o en horario nocturno): las cierra en ~3 s.
+#   6. Modo concentracion (lo inicia la persona): bloquea sitios y cierra apps
+#      solo mientras dura la sesion. Funciona aunque la proteccion este apagada.
+#      Las sesiones estrictas se guardan en state.json y se cumplen hasta su fin
+#      (las pausas, de 30 min como maximo, alargan la sesion).
 #
 # La app (sin permisos de administrador) solo puede escribir user\settings.json.
 # Ese archivo NO es de confianza: la espera de 45 min se mide con el reloj
@@ -16,7 +20,9 @@
 param([switch]$LibraryOnly)
 
 $ErrorActionPreference = 'Continue'
-$Version = 3
+$Version = 4
+$FocusMaxHours = 12
+$FocusMaxPauseMinutes = 31   # 30 min de la app + margen
 $WaitMinutes = 45
 $ConfirmMinutes = 12   # 10 min de la app + margen por la ejecucion cada minuto
 
@@ -289,11 +295,11 @@ function Get-ActiveBlockedApps($settings, [datetime]$local) {
 
 $script:Notified = @{}
 
-# Cierra las apps bloqueadas que esten abiertas y avisa (una vez cada 5 min por app).
-function Stop-BlockedApps([string[]]$exes, $settings) {
-  if (-not $exes -or $exes.Count -eq 0) { return }
-  $night = Test-Night $settings (Get-Date)
-  foreach ($exe in $exes) {
+# Cierra las apps de la lista que esten abiertas y avisa (una vez cada 5 min por app).
+# $apps: hashtable exe -> motivo (texto del aviso).
+function Stop-BlockedApps([hashtable]$apps) {
+  if (-not $apps -or $apps.Count -eq 0) { return }
+  foreach ($exe in @($apps.Keys)) {
     $name = $exe.Substring(0, $exe.Length - 4)
     $procs = @(Get-Process -Name $name -ErrorAction SilentlyContinue)
     if ($procs.Count -eq 0) { continue }
@@ -301,23 +307,146 @@ function Stop-BlockedApps([string[]]$exes, $settings) {
     $last = $script:Notified[$exe]
     if ($null -eq $last -or ((Get-Date) - $last).TotalMinutes -ge 5) {
       $script:Notified[$exe] = Get-Date
-      $why = if ($night) { 'en tu horario nocturno' } else { 'siempre' }
       $msgExe = Join-Path $env:SystemRoot 'System32\msg.exe'
       if (Test-Path -LiteralPath $msgExe) {
-        & $msgExe '*' /TIME:30 "Focus cerro $exe porque la bloqueaste ($why). Si sientes ganas, abre Focus y usa el SOS." 2>$null
+        & $msgExe '*' /TIME:30 "Focus cerro $exe $($apps[$exe])" 2>$null
       }
     }
   }
 }
 
-# Vigila durante ~50 s (la tarea se repite cada minuto) para cerrar las apps al instante.
-function Watch-BlockedApps($settings, [int]$seconds = 50) {
-  $until = (Get-Date).AddSeconds($seconds)
-  while ((Get-Date) -lt $until) {
-    $exes = @(Get-ActiveBlockedApps $settings (Get-Date))
-    if ($exes.Count -eq 0) { return }
-    Stop-BlockedApps $exes $settings
-    Start-Sleep -Seconds 3
+# Apps que hay que cerrar ahora: las bloqueadas (con la proteccion activa) y las de la sesion.
+function Get-AppsToClose($ctx) {
+  $result = @{}
+  if ($ctx.active) {
+    $why = if (Test-Night $ctx.settings (Get-Date)) { 'porque la bloqueaste (horario nocturno). Si sientes ganas, abre Focus y usa el SOS.' } else { 'porque la bloqueaste. Si sientes ganas, abre Focus y usa el SOS.' }
+    foreach ($exe in @(Get-ActiveBlockedApps $ctx.settings (Get-Date))) { $result[$exe] = $why }
+  }
+  $s = $ctx.session
+  if ($null -ne $s -and -not $s.paused) {
+    foreach ($exe in $s.apps) { $result[$exe] = 'porque estas en una sesion de concentracion. Tu puedes!' }
+  }
+  return $result
+}
+
+# ---------------------------------------------------------------- concentracion
+
+function ConvertTo-CleanList($items, [string]$regex) {
+  $out = New-Object System.Collections.Generic.List[string]
+  foreach ($i in @($items)) {
+    $v = ([string]$i).Trim().ToLowerInvariant()
+    if ($v -match $regex -and -not $out.Contains($v)) { $out.Add($v) }
+  }
+  return $out.ToArray()
+}
+
+# Sesion de concentracion vigente (o $null). Actualiza $state.focus (sesion estricta)
+# y $state.focusPause. La sesion devuelta tiene: id, end, strict, paused, domains, allow, apps.
+function Get-FocusSession($settings, $state, [datetime]$now) {
+  $req = Get-Prop $settings 'focus' $null
+  $stored = $state.focus
+  if ($null -ne $stored) {
+    $se = Parse-Date (Get-Prop $stored 'end' $null)
+    if ($null -eq $se -or $now -ge $se) { $stored = $null }
+  }
+
+  $session = $null
+  if ($null -ne $req) {
+    $id = [string](Get-Prop $req 'id' '')
+    $end = Parse-Date (Get-Prop $req 'end' $null)
+    $limit = $now.AddHours($FocusMaxHours)
+    if ($null -ne $end -and $end -gt $limit) { $end = $limit }
+    $strict = [bool](Get-Prop $req 'strict' $false) -and $null -ne $end
+    if ($id -and ($null -eq $end -or $now -lt $end)) {
+      $session = [pscustomobject]@{
+        id      = $id
+        end     = if ($null -ne $end) { $end.ToString('o') } else { $null }
+        strict  = $strict
+        paused  = $false
+        domains = @(ConvertTo-CleanList (Get-Prop $req 'domains' @()) $DomainRegex)
+        allow   = @(ConvertTo-CleanList (Get-Prop $req 'allow' @()) $DomainRegex)
+        apps    = @(ConvertTo-CleanList (Get-Prop $req 'apps' @()) $ExeRegex | Where-Object { $NeverBlock -notcontains $_ })
+      }
+      if ($null -ne $stored -and $stored.id -eq $id) {
+        # Misma sesion estricta: las listas no se pueden cambiar y solo se acepta alargarla.
+        if ($null -ne $end -and $end -gt (Parse-Date $stored.end)) { $stored.end = $end.ToString('o') }
+        $session.end = $stored.end
+        $session.strict = $true
+        $session.domains = @($stored.domains)
+        $session.allow = @($stored.allow)
+        $session.apps = @($stored.apps)
+      } elseif ($strict -and $null -eq $stored) {
+        $stored = [pscustomobject]@{
+          id = $id; end = $session.end; domains = $session.domains; allow = $session.allow; apps = $session.apps
+        }
+      }
+    }
+  }
+  # Una sesion estricta sigue aunque la app la quite o la cambie.
+  if ($null -ne $stored -and ($null -eq $session -or $session.id -ne $stored.id)) {
+    $session = [pscustomobject]@{
+      id = $stored.id; end = $stored.end; strict = $true; paused = $false
+      domains = @($stored.domains); allow = @($stored.allow); apps = @($stored.apps)
+    }
+  }
+
+  # Pausa (emergencias). En sesiones estrictas, 30 min como maximo cada vez.
+  if ($null -ne $session -and $null -ne $req -and [string](Get-Prop $req 'id' '') -eq $session.id) {
+    $pu = Parse-Date (Get-Prop $req 'pausedUntil' $null)
+    if ($null -ne $pu -and $pu -gt $now) {
+      $session.paused = (-not $session.strict) -or ($pu -le $now.AddMinutes($FocusMaxPauseMinutes))
+    }
+  }
+
+  $state.focus = $stored
+  return $session
+}
+
+# Lineas del hosts para los sitios de la sesion (dominio, www. y m.).
+# Si el sitio tiene una excepcion (youtube.com -> music.youtube.com) no va al hosts,
+# que cortaria recursos compartidos: lo bloquea solo la lista de los navegadores.
+function Get-FocusHosts($session) {
+  if ($null -eq $session -or $session.paused) { return @() }
+  $list = New-Object System.Collections.Generic.List[string]
+  foreach ($d in $session.domains) {
+    if (@($session.allow | Where-Object { $_.EndsWith(".$d") }).Count -gt 0) { continue }
+    foreach ($h in @($d, "www.$d", "m.$d")) {
+      if ($session.allow -notcontains $h -and -not $list.Contains($h)) { $list.Add($h) }
+    }
+  }
+  return $list.ToArray()
+}
+
+$FocusPolicyRoots = @(
+  'HKLM:\SOFTWARE\Policies\Google\Chrome',
+  'HKLM:\SOFTWARE\Policies\Microsoft\Edge',
+  'HKLM:\SOFTWARE\Policies\BraveSoftware\Brave'
+)
+
+# Lista de bloqueo de los navegadores Chromium (muestra una pagina de "bloqueado").
+function Set-FocusUrlPolicies($session) {
+  $block = @(); $allow = @()
+  if ($null -ne $session -and -not $session.paused) { $block = @($session.domains); $allow = @($session.allow) }
+  foreach ($root in $FocusPolicyRoots) {
+    foreach ($pair in @(@('URLBlocklist', $block), @('URLAllowlist', $allow))) {
+      $key = Join-Path $root $pair[0]
+      $want = @($pair[1])
+      try {
+        $cur = @()
+        if (Test-Path $key) {
+          $props = Get-ItemProperty -Path $key
+          $cur = @($props.PSObject.Properties | Where-Object { $_.Name -match '^\d+$' } | Sort-Object { [int]$_.Name } | ForEach-Object { [string]$_.Value })
+        }
+        if (($cur -join '|') -eq ($want -join '|')) { continue }
+        if (Test-Path $key) { Remove-Item -Path $key -Recurse -Force }
+        if ($want.Count -gt 0) {
+          New-Item -Path $key -Force | Out-Null
+          for ($i = 0; $i -lt $want.Count; $i++) {
+            New-ItemProperty -Path $key -Name ([string]($i + 1)) -Value $want[$i] -PropertyType String -Force | Out-Null
+          }
+        }
+      } catch { $Errors.Add("politica $($pair[0]): $_") }
+    }
   }
 }
 
@@ -326,17 +455,39 @@ function Watch-BlockedApps($settings, [int]$seconds = 50) {
 function Apply-Protection($state, $settings) {
   $dnsChanged = Apply-Dns $state
   Apply-Policies
-  $hostsChanged = Set-HostsBlock (Get-BlockedDomains $settings)
   Apply-Firewall
-  if ($dnsChanged -or $hostsChanged) { Clear-DnsClientCache -ErrorAction SilentlyContinue }
+  if ($dnsChanged) { Clear-DnsClientCache -ErrorAction SilentlyContinue }
 }
 
 function Remove-Protection($state) {
   Restore-Dns $state
   Remove-Policies
-  [void](Set-HostsBlock @())
   Remove-Firewall
   Clear-DnsClientCache -ErrorAction SilentlyContinue
+}
+
+# hosts y listas de bloqueo: lo de la proteccion (si esta activa) + lo de la sesion.
+function Apply-Blocks($state, $settings, $session) {
+  $domains = @()
+  if ($state.active) { $domains += @(Get-BlockedDomains $settings) }
+  $domains += @(Get-FocusHosts $session)
+  $hostsChanged = Set-HostsBlock @($domains | Select-Object -Unique)
+  Set-FocusUrlPolicies $session
+  if ($hostsChanged) { Clear-DnsClientCache -ErrorAction SilentlyContinue }
+}
+
+function Write-Status($state, $session, [datetime]$now) {
+  Write-JsonFile $StatusPath ([pscustomobject]@{
+    version       = $Version
+    active        = $state.active
+    lastRun       = $now.ToString('o')
+    requestSeenAt = $state.requestSeenAt
+    focusId       = if ($null -ne $session) { $session.id } else { $null }
+    focusEnd      = if ($null -ne $session) { $session.end } else { $null }
+    focusStrict   = ($null -ne $session -and $session.strict)
+    focusPaused   = ($null -ne $session -and $session.paused)
+    errors        = @($Errors | Select-Object -First 10)
+  })
 }
 
 # ---------------------------------------------------------------- principal
@@ -353,6 +504,7 @@ function Invoke-Guard([datetime]$now = (Get-Date).ToUniversalTime()) {
     active        = [bool](Get-Prop $state 'active' $false)
     requestSeenAt = Get-Prop $state 'requestSeenAt' $null
     savedDns      = Get-Prop $state 'savedDns' (New-Object psobject)
+    focus         = Get-Prop $state 'focus' $null
   }
 
   $wantOn = [bool](Get-Prop $settings 'enabled' $false)
@@ -394,22 +546,52 @@ function Invoke-Guard([datetime]$now = (Get-Date).ToUniversalTime()) {
     $state.requestSeenAt = $null
   }
 
+  $session = Get-FocusSession $settings $state $now
+  Apply-Blocks $state $settings $session
+
   if ($settingsDirty) { Write-JsonFile $SettingsPath $settings }
   Write-JsonFile $StatePath $state
-  Write-JsonFile $StatusPath ([pscustomobject]@{
-    version       = $Version
-    active        = $state.active
-    lastRun       = $now.ToString('o')
-    requestSeenAt = $state.requestSeenAt
-    errors        = @($Errors | Select-Object -First 10)
-  })
+  Write-Status $state $session $now
 
-  # Las apps bloqueadas solo cuentan con la proteccion activa.
-  if ($state.active) { return $settings }
-  return $null
+  return [pscustomobject]@{ state = $state; settings = $settings; session = $session; active = $state.active }
+}
+
+# Vigila durante ~50 s (la tarea se repite cada minuto): cierra apps al instante y
+# aplica enseguida las sesiones de concentracion que se inicien, pausen o terminen.
+function Watch-Guard($ctx, [int]$seconds = 50) {
+  $until = (Get-Date).AddSeconds($seconds)
+  $lastRaw = $null
+  $lastKey = Get-SessionKey $ctx.session
+  while ((Get-Date) -lt $until) {
+    $raw = $null
+    try { if (Test-Path -LiteralPath $SettingsPath) { $raw = [IO.File]::ReadAllText($SettingsPath) } } catch {}
+    $now = (Get-Date).ToUniversalTime()
+    if ($raw -ne $lastRaw -or $null -ne $ctx.session) {
+      $lastRaw = $raw
+      $settings = Read-JsonFile $SettingsPath
+      if ($null -eq $settings) { $settings = $ctx.settings }
+      $ctx.settings = $settings
+      $session = Get-FocusSession $settings $ctx.state $now
+      $key = Get-SessionKey $session
+      if ($key -ne $lastKey) {
+        $lastKey = $key
+        $ctx.session = $session
+        Apply-Blocks $ctx.state $settings $session
+        Write-JsonFile $StatePath $ctx.state
+        Write-Status $ctx.state $session $now
+      }
+    }
+    Stop-BlockedApps (Get-AppsToClose $ctx)
+    Start-Sleep -Seconds 3
+  }
+}
+
+function Get-SessionKey($session) {
+  if ($null -eq $session) { return '' }
+  return "$($session.id)|$($session.paused)|$($session.end)"
 }
 
 if (-not $LibraryOnly) {
-  $active = Invoke-Guard
-  if ($null -ne $active) { Watch-BlockedApps $active }
+  $ctx = Invoke-Guard
+  Watch-Guard $ctx
 }

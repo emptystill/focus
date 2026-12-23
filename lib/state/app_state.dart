@@ -10,6 +10,7 @@ import '../data/quotes.dart';
 import '../services/blocker_service.dart';
 import '../services/updater.dart';
 import 'body.dart';
+import 'focus_controller.dart';
 import 'insights.dart';
 
 /// Hitos de la racha, en días.
@@ -69,7 +70,10 @@ class BackupInfo {
 /// Estado global de la app: racha, recaídas, tentaciones superadas,
 /// protección y la espera obligatoria para desactivarla.
 class AppState extends ChangeNotifier {
-  AppState._(this._prefs, this.blocker);
+  AppState._(this._prefs, this.blocker) : focus = FocusController(_prefs, blocker);
+
+  /// Modo concentración (solo Windows).
+  final FocusController focus;
 
   /// Tiempo que hay que esperar para poder desactivar la protección.
   static const Duration disableDelay = Duration(minutes: 45);
@@ -339,6 +343,7 @@ class AppState extends ChangeNotifier {
     _disposed = true;
     _ticker?.cancel();
     _updateTimer?.cancel();
+    focus.dispose();
     clock.dispose();
     trainNowRequests.dispose();
     super.dispose();
@@ -628,7 +633,7 @@ class AppState extends ChangeNotifier {
   static const _backupVersion = 1;
 
   /// Claves que una copia nunca restaura: la espera para desactivar sigue su curso.
-  static const _notRestored = {_kDisableReq, _kLastBackup, _kUpdateChecked};
+  static const _notRestored = {_kDisableReq, _kLastBackup, _kUpdateChecked, 'focus_session'};
 
   DateTime? get lastBackup {
     final v = _prefs.getString(_kLastBackup);

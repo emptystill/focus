@@ -4,7 +4,7 @@
 ; Resultado: dist\Focus-Setup-<versión>.exe
 
 #define AppName "Focus"
-#define AppVersion "0.3.0"
+#define AppVersion "0.4.0"
 #define AppExe "focus_app.exe"
 #define BuildDir "..\build\windows\x64\runner\Release"
 
@@ -79,9 +79,34 @@ begin
   end;
 end;
 
+// Sesión de concentración estricta en curso (state.json tiene "focus":{...}).
+function StrictFocusActive(): Boolean;
+var
+  Raw: AnsiString;
+  Text: String;
+begin
+  Result := False;
+  if LoadStringFromFile(ExpandConstant('{commonappdata}\FocusApp\state.json'), Raw) then
+  begin
+    Text := String(Raw);
+    StringChangeEx(Text, ' ', '', True);
+    StringChangeEx(Text, #13, '', True);
+    StringChangeEx(Text, #10, '', True);
+    StringChangeEx(Text, #9, '', True);
+    Result := Pos('"focus":{', Text) > 0;
+  end;
+end;
+
 function InitializeUninstall(): Boolean;
 begin
   Result := True;
+  if StrictFocusActive() then
+  begin
+    MsgBox('Tienes una sesión de concentración estricta en curso.' + #13#10 + #13#10 +
+      'Podrás desinstalar Focus cuando termine.', mbError, MB_OK);
+    Result := False;
+    exit;
+  end;
   if ProtectionActive() then
   begin
     MsgBox('La protección de Focus está activa.' + #13#10 + #13#10 +

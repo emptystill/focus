@@ -51,6 +51,7 @@ Al pulsar **Activar protección**, Windows pide permiso de administrador una vez
 | hosts | Servidores DoH y tus dominios bloqueados, en un bloque marcado `# >>> Focus`. |
 | Firewall | Bloquea DNS públicos sin filtro (Google, Cloudflare 1.1.1.1, Quad9, OpenDNS, AdGuard, NextDNS…) y DNS sobre TLS/QUIC (puerto 853). |
 | Apps bloqueadas | Protección › Bloqueo de apps: programas o juegos siempre o solo de noche. Mientras hay alguno activo, el guardián vigila ~50 s de cada minuto y los cierra en ~3 s con un aviso (`msg.exe`). Nunca cierra Explorer, Focus ni procesos del sistema. |
+| Modo concentración (v4) | La app escribe `focus` en settings.json: `id`, `end`, `strict`, `domains`, `allow`, `apps`, `pausedUntil`. El guardián lo aplica con el hosts (dominio, `www.` y `m.`, salvo los que tienen excepciones), `URLBlocklist`/`URLAllowlist` de Chrome, Edge y Brave, y el cierre de apps. Revisa settings.json cada 3 s, así que inicio, pausa y fin se aplican enseguida. Funciona aunque la protección esté apagada. Las sesiones **estrictas** se copian en state.json: no se pueden acortar, vaciar ni reemplazar, duran como máximo 12 h, solo aceptan pausas de hasta 30 min y bloquean la desinstalación hasta su fin. |
 
 **Espera de 45 min:** la app (sin privilegios) solo puede escribir `C:\ProgramData\FocusApp\user\settings.json`. El guardián mide la espera con su propio reloj (`state.json`, solo SYSTEM/Administradores), así que editar fechas a mano no la acorta. Al confirmar, la quita en ≤1 min. Con la protección apagada aparece *Quitar Focus Guard del sistema*.
 

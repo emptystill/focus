@@ -9,6 +9,7 @@ import 'progress_screen.dart';
 import 'protection_screen.dart';
 import 'body_screen.dart';
 import 'checkin.dart';
+import 'focus_screen.dart';
 import 'sos_screen.dart';
 
 class HomeShell extends StatefulWidget {
@@ -93,6 +94,11 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       }
       return;
     }
+    if (action == 'focus') {
+      Navigator.of(context).popUntil((r) => r.isFirst);
+      if (state.blocker.isWindows) setState(() => _index = 3);
+      return;
+    }
     if (action == 'protection' || action == 'cancel_disable') {
       Navigator.of(context).popUntil((r) => r.isFirst);
       setState(() => _index = 1);
@@ -160,9 +166,10 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       listenable: state,
       builder: (context, _) {
         final showBadge = state.status.isSupported && !state.status.isActive;
-        // Cuerpo (Mi Rutina) solo en el teléfono.
+        // Cuerpo (Mi Rutina) solo en el teléfono; Concentración solo en Windows.
         final withBody = state.blocker.isSupported;
-        final index = withBody ? _index : _index.clamp(0, 2);
+        final withFocus = state.blocker.isWindows;
+        final index = (withBody || withFocus) ? _index : _index.clamp(0, 2);
         return PopScope(
           canPop: _index == 0,
           onPopInvokedWithResult: (didPop, _) {
@@ -186,6 +193,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
               ),
               ProgressScreen(state: state),
               if (withBody) BodyScreen(state: state),
+              if (withFocus) FocusScreen(state: state),
             ],
           ),
           bottomNavigationBar: NavigationBar(
@@ -212,6 +220,19 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                   icon: Icon(Icons.fitness_center_outlined),
                   selectedIcon: Icon(Icons.fitness_center),
                   label: 'Cuerpo',
+                ),
+              if (withFocus)
+                NavigationDestination(
+                  icon: ListenableBuilder(
+                    listenable: state.focus,
+                    builder: (context, _) => Badge(
+                      isLabelVisible: state.focus.active,
+                      smallSize: 8,
+                      child: const Icon(Icons.center_focus_strong_outlined),
+                    ),
+                  ),
+                  selectedIcon: const Icon(Icons.center_focus_strong),
+                  label: 'Enfoque',
                 ),
             ],
           ),

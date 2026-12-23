@@ -21,7 +21,7 @@ class DesktopShell with TrayListener, WindowListener {
 
   static final DesktopShell instance = DesktopShell._();
 
-  static bool get isDesktop => !kIsWeb && Platform.isWindows;
+  static bool get isDesktop => !kIsWeb && Platform.isWindows && !Platform.environment.containsKey('FLUTTER_TEST');
 
   static const _size = Size(420, 760);
   static const _margin = 12.0;
@@ -36,6 +36,17 @@ class DesktopShell with TrayListener, WindowListener {
 
   /// Lo asigna la app para abrir el SOS desde el menú de la bandeja.
   VoidCallback? onSos;
+
+  String _tooltip = 'Focus';
+
+  /// Texto al pasar el ratón por el icono de la bandeja (p. ej. el tiempo de concentración).
+  Future<void> setTooltip(String text) async {
+    if (!isDesktop || text == _tooltip) return;
+    _tooltip = text;
+    try {
+      await trayManager.setToolTip(text);
+    } catch (_) {}
+  }
 
   Future<void> init({required bool startHidden}) async {
     await windowManager.ensureInitialized();

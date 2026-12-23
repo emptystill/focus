@@ -10,6 +10,8 @@ import 'desktop_shell.dart';
 import 'windows_notifier.dart';
 import 'windows_protection.dart';
 
+export 'windows_notifier.dart' show FocusNotice;
+
 enum ProtectionState { unknown, active, inactive, unsupported }
 
 class BlockerStatus {
@@ -69,7 +71,10 @@ class BlockerService {
   /// Funciones nativas de Android (VPN, escudo, widget, notificaciones…).
   bool get isSupported => !kIsWeb && Platform.isAndroid;
 
-  bool get isWindows => !kIsWeb && Platform.isWindows;
+  /// En `flutter test` no se toca el sistema real (guardián, notificaciones…).
+  static final bool _underTest = !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
+
+  bool get isWindows => !kIsWeb && Platform.isWindows && !_underTest;
 
   /// Hay bloqueo real en esta plataforma.
   bool get canProtect => isSupported || isWindows;
@@ -147,6 +152,16 @@ class BlockerService {
   }
 
   /// Windows: el guardián mide la espera desde que ve la petición.
+  // ---------- Modo concentración (Windows) ----------
+
+  Future<void> setFocusSession(Map<String, dynamic>? session) async {
+    if (isWindows) await _win.setFocusSession(session);
+  }
+
+  Future<void> setFocusNotices(List<FocusNotice> notices) async {
+    if (isWindows) await _notifier.setFocusNotices(notices);
+  }
+
   /// Avisa de la solicitud de desactivar (o de su cancelación, con [at] nulo).
   /// [notice]: textos de la notificación de la espera, ver AppState.disableNoticeTexts.
   Future<void> setDisableRequest(

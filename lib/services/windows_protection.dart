@@ -14,7 +14,15 @@ class WindowsGuardStatus {
     required this.disabling,
     this.errors = const [],
     this.outdated = false,
+    this.version = 0,
+    this.focusId,
   });
+
+  /// Versión del guardián instalado (el modo concentración necesita la 4).
+  final int version;
+
+  /// Sesión de concentración que el guardián está aplicando.
+  final String? focusId;
 
   /// El guardián instalado es más antiguo que el que trae esta versión de Focus.
   final bool outdated;
@@ -89,6 +97,8 @@ class WindowsProtection {
       disabling: settings['confirmDisable'] == true,
       errors: [for (final e in (st['errors'] as List<dynamic>? ?? const [])) e.toString()],
       outdated: installed && fresh && ((st['version'] as num?)?.toInt() ?? 0) < _bundledVersion(),
+      version: installed ? ((st['version'] as num?)?.toInt() ?? 0) : 0,
+      focusId: st['focusId'] as String?,
     );
   }
 
@@ -122,6 +132,15 @@ class WindowsProtection {
       m['confirmDisable'] = false;
     });
   }
+
+  /// Sesión de concentración para el guardián (null = ninguna). Ver guard.ps1.
+  Future<bool> setFocusSession(Map<String, dynamic>? session) => _updateSettings((m) {
+        if (session == null) {
+          m.remove('focus');
+        } else {
+          m['focus'] = session;
+        }
+      });
 
   /// Marca (o quita) la petición de desactivar. El guardián mide la espera.
   Future<void> setDisableRequest(DateTime? at) => _updateSettings((m) {

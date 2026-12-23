@@ -61,6 +61,13 @@ class WindowsNotifier {
   String _remindersJson = '[]';
   DateTime? _openFrom;
   List<String> _notice = const [];
+  List<FocusNotice> _focus = const [];
+
+  /// Avisos del modo concentración (fin de la sesión, descansos, fin de la pausa).
+  Future<void> setFocusNotices(List<FocusNotice> notices) async {
+    _focus = notices;
+    await _reschedule();
+  }
 
   /// [json]: la misma lista que usa Android (id, weekday 0 = diario / 1–7 ISO,
   /// hour, minute, title, text, action; o kind 'motivation' / 'milestones').
@@ -131,6 +138,11 @@ class WindowsNotifier {
         }
       }
 
+      for (var i = 0; i < _focus.length && i < 50; i++) {
+        final n = _focus[i];
+        await at(9500 + i, n.at, n.title, n.body, 'focus');
+      }
+
       final openFrom = _openFrom;
       if (openFrom != null && _notice.length >= 4) {
         const title = '⏳ Desactivación en espera';
@@ -142,4 +154,13 @@ class WindowsNotifier {
       // Sin notificaciones no se rompe nada: la revisión sigue en la app.
     }
   }
+}
+
+/// Un aviso programado del modo concentración.
+class FocusNotice {
+  const FocusNotice(this.at, this.title, this.body);
+
+  final DateTime at;
+  final String title;
+  final String body;
 }

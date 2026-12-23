@@ -146,7 +146,7 @@ class AppBlockScreen extends StatelessWidget {
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (_) => _AppPicker(
+      builder: (_) => AppPicker(
         apps: apps.where((a) => !state.blockedApps.containsKey(a.$1)).toList(),
       ),
     );
@@ -154,16 +154,16 @@ class AppBlockScreen extends StatelessWidget {
   }
 }
 
-class _AppPicker extends StatefulWidget {
-  const _AppPicker({required this.apps});
+class AppPicker extends StatefulWidget {
+  const AppPicker({super.key, required this.apps});
 
   final List<(String, String)> apps;
 
   @override
-  State<_AppPicker> createState() => _AppPickerState();
+  State<AppPicker> createState() => AppPickerState();
 }
 
-class _AppPickerState extends State<_AppPicker> {
+class AppPickerState extends State<AppPicker> {
   String _query = '';
 
   @override
