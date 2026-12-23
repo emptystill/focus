@@ -14,12 +14,18 @@ flutter run -d windows
 
 ## Publicar una versión
 
-1. Sube la versión en `pubspec.yaml` (`version: X.Y.Z+N`; `N` debe crecer siempre, Android lo exige para actualizar).
-2. Ejecuta:
+1. Sube la versión (actualiza `pubspec.yaml`, `lib/version.dart` e `installer/focus.iss`):
    ```powershell
-   powershell -ExecutionPolicy Bypass -File tool\release.ps1
+   powershell -ExecutionPolicy Bypass -File tool\bump_version.ps1 0.3.0
    ```
-   Compila el APK firmado y el instalador de Windows, y crea la release `vX.Y.Z` en GitHub con ambos archivos (requiere `gh` con sesión iniciada).
+2. Haz commit y push.
+3. Publica:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File tool\release.ps1 -Notes "Qué cambió"
+   ```
+   Pasa las pruebas, compila el APK firmado y el instalador de Windows, y crea la release `vX.Y.Z` en GitHub con ambos archivos (requiere `gh` con sesión iniciada).
+
+Las apps instaladas (desde la 0.3.0) consultan `releases/latest` cada 12 horas y ofrecen la actualización: descargan el archivo de su plataforma (`Focus-X.Y.Z.apk` o `Focus-Setup-X.Y.Z.exe`; **no cambies esos nombres**), comprueban la huella SHA-256 que publica GitHub y lo instalan. Android pide confirmación y exige la misma firma; en Windows el instalador corre en modo silencioso y vuelve a abrir Focus.
 
 ### Firma de Android
 

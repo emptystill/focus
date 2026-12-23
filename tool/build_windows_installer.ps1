@@ -1,4 +1,4 @@
-# Compila Focus para Windows y genera el instalador en dist\.
+﻿# Compila Focus para Windows y genera el instalador en dist\.
 # Uso:  powershell -ExecutionPolicy Bypass -File tool\build_windows_installer.ps1
 # Requiere: Modo de desarrollador, NuGet en C:\src\nuget, ATL de VS Build Tools,
 #           Inno Setup en C:\src\InnoSetup.

@@ -9,6 +9,7 @@ import 'checkin.dart';
 import 'reasons_screen.dart';
 import 'settings_screen.dart';
 import 'sos_screen.dart';
+import 'update_sheet.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({
@@ -49,6 +50,19 @@ class HomeScreen extends StatelessWidget {
               ),
             ],
           ),
+          if (state.update case final update?) ...[
+            const SizedBox(height: 8),
+            Card(
+              color: theme.colorScheme.primaryContainer,
+              child: ListTile(
+                leading: const Icon(Icons.system_update),
+                title: Text('Focus ${update.version} disponible'),
+                subtitle: const Text('Toca para ver las novedades y actualizar.'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => showUpdateSheet(context, state, update),
+              ),
+            ),
+          ],
           const SizedBox(height: 12),
           Center(
             child: StreakRing(

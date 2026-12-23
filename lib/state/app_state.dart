@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../data/milestones.dart';
 import '../data/quotes.dart';
 import '../services/blocker_service.dart';
+import '../services/updater.dart';
 import 'body.dart';
 import 'insights.dart';
 
@@ -96,6 +97,8 @@ class AppState extends ChangeNotifier {
   static const _kCheckIns = 'check_ins';
   static const _kReminders = 'reminders';
   static const _kBody = 'body_summary';
+  static const _kUpdateAuto = 'update_auto';
+  static const _kUpdateChecked = 'update_last_check';
 
   static Future<AppState> create() async {
     final prefs = await SharedPreferences.getInstance();
@@ -107,6 +110,9 @@ class AppState extends ChangeNotifier {
     unawaited(state.blocker.updateWidget(state.streakStart));
     unawaited(state._syncGuard());
     unawaited(state.refreshInsights());
+    unawaited(state._autoCheckUpdates());
+    // En Windows Focus vive días en la bandeja: se vuelve a mirar cada tanto.
+    state._updateTimer = Timer.periodic(const Duration(hours: 1), (_) => state._autoCheckUpdates());
     return state;
   }
 
@@ -160,6 +166,40 @@ class AppState extends ChangeNotifier {
 
   /// Aviso al cumplir cada logro de la racha (12 h, 1 día, 1 semana…).
   bool milestonesOn = true;
+
+  // ---------------- Actualizaciones ----------------
+
+  /// Versión nueva disponible en GitHub (null = al día o sin comprobar).
+  UpdateInfo? update;
+  bool get autoUpdateCheck => _prefs.getBool(_kUpdateAuto) ?? true;
+  Timer? _updateTimer;
+  static const _updateEvery = Duration(hours: 12);
+
+  Future<void> setAutoUpdateCheck(bool value) async {
+    await _prefs.setBool(_kUpdateAuto, value);
+    notifyListeners();
+    if (value) unawaited(_autoCheckUpdates());
+  }
+
+  Future<void> _autoCheckUpdates() async {
+    if (!autoUpdateCheck || _disposed) return;
+    final last = DateTime.tryParse(_prefs.getString(_kUpdateChecked) ?? '');
+    if (last != null && DateTime.now().difference(last) < _updateEvery) return;
+    try {
+      await checkForUpdates();
+    } catch (_) {
+      // Sin conexión: se intentará más tarde.
+    }
+  }
+
+  /// Consulta GitHub. Lanza excepción si no hay conexión.
+  Future<UpdateInfo?> checkForUpdates() async {
+    final info = await Updater.check();
+    await _prefs.setString(_kUpdateChecked, DateTime.now().toIso8601String());
+    update = info;
+    if (!_disposed) notifyListeners();
+    return info;
+  }
 
   /// Horario nocturno en minutos desde medianoche.
   int nightStart = 23 * 60;
@@ -298,6 +338,7 @@ class AppState extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _ticker?.cancel();
+    _updateTimer?.cancel();
     clock.dispose();
     trainNowRequests.dispose();
     super.dispose();
@@ -587,7 +628,7 @@ class AppState extends ChangeNotifier {
   static const _backupVersion = 1;
 
   /// Claves que una copia nunca restaura: la espera para desactivar sigue su curso.
-  static const _notRestored = {_kDisableReq, _kLastBackup};
+  static const _notRestored = {_kDisableReq, _kLastBackup, _kUpdateChecked};
 
   DateTime? get lastBackup {
     final v = _prefs.getString(_kLastBackup);

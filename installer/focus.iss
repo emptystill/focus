@@ -4,7 +4,7 @@
 ; Resultado: dist\Focus-Setup-<versión>.exe
 
 #define AppName "Focus"
-#define AppVersion "0.2.1"
+#define AppVersion "0.3.0"
 #define AppExe "focus_app.exe"
 #define BuildDir "..\build\windows\x64\runner\Release"
 
@@ -50,6 +50,8 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "Abrir Focus"; Flags: nowait postinstall skipifsilent runasoriginaluser
+; Actualización desde la app (instalación silenciosa): vuelve a abrir Focus al terminar.
+Filename: "{app}\{#AppExe}"; Flags: nowait runasoriginaluser; Check: WizardSilent
 
 [UninstallRun]
 ; Quita Focus Guard (solo llega aquí con la protección apagada; ver InitializeUninstall).

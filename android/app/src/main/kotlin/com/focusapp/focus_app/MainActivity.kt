@@ -147,6 +147,28 @@ class MainActivity : FlutterActivity() {
                     result.success(true)
                 }
 
+                "canInstallUpdates" -> result.success(ApkInstaller.canInstall(this))
+
+                "openInstallSettings" -> {
+                    ApkInstaller.openPermissionSettings(this)
+                    result.success(true)
+                }
+
+                "installUpdate" -> {
+                    val path = call.argument<String>("path") ?: ""
+                    Thread {
+                        val error = try {
+                            ApkInstaller.install(this, path)
+                            null
+                        } catch (e: Exception) {
+                            e.message ?: e.toString()
+                        }
+                        runOnUiThread {
+                            if (error == null) result.success(true) else result.error("install", error, null)
+                        }
+                    }.start()
+                }
+
                 "setDisableNotice" -> {
                     DisableNotice.set(
                         this,

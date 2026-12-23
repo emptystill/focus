@@ -1,4 +1,4 @@
-# Publica una versión de Focus en GitHub Releases (APK firmado + instalador de Windows).
+﻿# Publica una versión de Focus en GitHub Releases (APK firmado + instalador de Windows).
 #
 # Uso:
 #   1. Sube la versión en pubspec.yaml (version: X.Y.Z+N, N siempre mayor).

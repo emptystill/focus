@@ -1,4 +1,4 @@
-import 'dart:io' show File, Platform;
+import 'dart:io' show File, Platform, Process, ProcessStartMode, exit;
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -239,6 +239,40 @@ class BlockerService {
   Future<void> setReminders(String json) async {
     if (isWindows) return _notifier.schedule(json);
     await _safe(() => _channel.invokeMethod<bool>('setReminders', {'json': json}));
+  }
+
+  // ---------- Actualizaciones ----------
+
+  /// Android: ¿puede Focus instalar sus actualizaciones? (permiso "Instalar apps desconocidas").
+  Future<bool> canInstallUpdates() async {
+    if (!isSupported) return true;
+    return await _safe(() => _channel.invokeMethod<bool>('canInstallUpdates')) ?? false;
+  }
+
+  Future<void> openInstallSettings() => _safe(() => _channel.invokeMethod<bool>('openInstallSettings'));
+
+  /// Instala el archivo descargado. Android muestra su confirmación; en Windows se
+  /// cierra Focus, se ejecuta el instalador (pide permiso de administrador) y Focus
+  /// se vuelve a abrir al terminar. Lanza excepción si no se pudo iniciar.
+  Future<void> installUpdate(String path) async {
+    if (isWindows) {
+      final quoted = path.replaceAll("'", "''");
+      await Process.start(
+        'powershell.exe',
+        [
+          '-NoProfile',
+          '-WindowStyle',
+          'Hidden',
+          '-Command',
+          "Start-Sleep -Seconds 2; Start-Process -FilePath '$quoted' "
+              "-ArgumentList '/SILENT','/SUPPRESSMSGBOXES','/NORESTART'",
+        ],
+        mode: ProcessStartMode.detached,
+      );
+      await DesktopShell.instance.quit();
+      exit(0);
+    }
+    await _channel.invokeMethod<bool>('installUpdate', {'path': path});
   }
 
   // ---------- Widget ----------

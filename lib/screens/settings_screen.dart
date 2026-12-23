@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../services/desktop_shell.dart';
 import '../state/app_state.dart';
 import '../utils/format.dart';
+import '../version.dart';
+import 'update_sheet.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key, required this.state});
@@ -148,6 +150,33 @@ class SettingsScreen extends StatelessWidget {
                   style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
                 ),
               ),
+              if (state.blocker.isSupported || state.blocker.isWindows) ...[
+                const SizedBox(height: 16),
+                _section(theme, 'Actualizaciones'),
+                Card(
+                  child: Column(
+                    children: [
+                      ListTile(
+                        leading: const Icon(Icons.system_update),
+                        title: Text(
+                          state.update == null ? 'Buscar actualizaciones' : 'Focus ${state.update!.version} disponible',
+                        ),
+                        subtitle: const Text('Versión instalada: $kAppVersion'),
+                        onTap: () => state.update == null
+                            ? checkUpdatesManually(context, state)
+                            : showUpdateSheet(context, state, state.update!),
+                      ),
+                      SwitchListTile(
+                        secondary: const Icon(Icons.autorenew),
+                        title: const Text('Avisarme de versiones nuevas'),
+                        subtitle: const Text('Focus revisa GitHub cada 12 horas. No se envía ningún dato tuyo.'),
+                        value: state.autoUpdateCheck,
+                        onChanged: state.setAutoUpdateCheck,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               if (state.blocker.isSupported) ...[
                 const SizedBox(height: 16),
                 _section(theme, 'Widget'),

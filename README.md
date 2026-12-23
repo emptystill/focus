@@ -24,7 +24,7 @@ Sin cuentas, sin anuncios y sin servidores propios: tus datos se quedan en tu di
    - **Escudo avanzado** (detecta búsquedas explícitas e impide quitar Focus sin la espera): en Android 13 o superior primero ve a **Ajustes › Apps › Focus › ⋮ › Permitir ajustes restringidos**, y luego actívalo desde Focus › Protección.
 5. Escribe **tus razones** (Inicio › Mis razones).
 
-Las versiones nuevas se instalan encima sin perder tus datos.
+Desde la versión 0.3.0, Focus te avisa cuando hay una versión nueva y se actualiza desde la propia app (**Ajustes › Actualizaciones**). La primera vez Android te pedirá permitir que Focus instale apps. Las versiones nuevas se instalan encima sin perder tus datos.
 
 ## Instalar en Windows
 
@@ -69,6 +69,7 @@ Para llevar tu racha del teléfono al PC (o al revés): **Ajustes › Copia de s
 ## Privacidad
 
 - No hay cuentas ni servidores de Focus. Todo se guarda en tu dispositivo.
+- Para buscar actualizaciones, Focus consulta la página pública de versiones en GitHub cada 12 horas (se puede apagar en Ajustes). No envía ningún dato tuyo.
 - Para filtrar, las consultas DNS (los nombres de los sitios que visitas, no su contenido) van a [CleanBrowsing](https://cleanbrowsing.org/) (filtro "Adult") y, de respaldo, a Cloudflare 1.1.1.3. Son servicios gratuitos de terceros con sus propias políticas de privacidad.
 - Las palabras clave que añades al escudo se guardan ocultas: la app no permite verlas, editarlas ni borrarlas.
 
