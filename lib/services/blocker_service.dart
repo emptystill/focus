@@ -1,4 +1,4 @@
-import 'dart:io' show File, Platform, Process, ProcessStartMode, exit;
+import 'dart:io' show File, Platform, Process, exit;
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -271,19 +271,22 @@ class BlockerService {
   /// se vuelve a abrir al terminar. Lanza excepción si no se pudo iniciar.
   Future<void> installUpdate(String path) async {
     if (isWindows) {
+      // Se espera a que Windows abra el instalador (tras el permiso de administrador)
+      // y luego Focus se cierra. El instalador espera a que Focus termine de cerrarse
+      // (InitializeSetup en focus.iss) y lo vuelve a abrir al acabar.
       final quoted = path.replaceAll("'", "''");
-      await Process.start(
-        'powershell.exe',
-        [
+      final r = await DesktopShell.instance.keepOpen(
+        () => Process.run('powershell.exe', [
           '-NoProfile',
-          '-WindowStyle',
-          'Hidden',
+          '-NonInteractive',
           '-Command',
-          "Start-Sleep -Seconds 2; Start-Process -FilePath '$quoted' "
-              "-ArgumentList '/SILENT','/SUPPRESSMSGBOXES','/NORESTART'",
-        ],
-        mode: ProcessStartMode.detached,
+          "\$ErrorActionPreference = 'Stop'; "
+              "Start-Process -FilePath '$quoted' -ArgumentList '/SILENT','/SUPPRESSMSGBOXES','/NORESTART'",
+        ]),
       );
+      if (r.exitCode != 0) {
+        throw Exception('No se pudo abrir el instalador. ¿Se canceló el permiso de administrador?');
+      }
       await DesktopShell.instance.quit();
       exit(0);
     }

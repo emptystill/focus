@@ -4,7 +4,7 @@
 ; Resultado: dist\Focus-Setup-<versión>.exe
 
 #define AppName "Focus"
-#define AppVersion "0.4.0"
+#define AppVersion "0.4.1"
 #define AppExe "focus_app.exe"
 #define BuildDir "..\build\windows\x64\runner\Release"
 
@@ -30,9 +30,8 @@ UninstallDisplayName={#AppName}
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
-; Mismo nombre que el candado de instancia única de la app: si Focus está
-; abierto, el instalador pide cerrarlo.
-AppMutex=FocusApp.SingleInstance
+; Sin AppMutex: en modo silencioso cancelaba la actualización si Focus seguía abierto.
+; Ver InitializeSetup: espera a que Focus se cierre.
 CloseApplications=yes
 
 [Languages]
@@ -97,9 +96,51 @@ begin
   end;
 end;
 
+const
+  FocusMutex = 'FocusApp.SingleInstance';
+
+// Actualización desde la app (silenciosa): Focus se cierra justo después de abrir
+// el instalador, así que se espera hasta 20 s a que termine. Instalación normal:
+// se pide cerrar Focus, como hacía AppMutex.
+function InitializeSetup(): Boolean;
+var
+  I: Integer;
+begin
+  Result := True;
+  if WizardSilent() then
+  begin
+    I := 0;
+    while CheckForMutexes(FocusMutex) and (I < 80) do
+    begin
+      Sleep(250);
+      I := I + 1;
+    end;
+    Log(Format('Esperé %d ms a que Focus se cerrara', [I * 250]));
+  end
+  else
+  begin
+    while CheckForMutexes(FocusMutex) do
+    begin
+      if MsgBox('Focus está abierto. Ciérralo (clic derecho en su icono junto al reloj › Salir) y pulsa Aceptar.',
+        mbError, MB_OKCANCEL) <> IDOK then
+      begin
+        Result := False;
+        exit;
+      end;
+    end;
+  end;
+end;
+
 function InitializeUninstall(): Boolean;
 begin
   Result := True;
+  if CheckForMutexes(FocusMutex) then
+  begin
+    MsgBox('Focus está abierto. Ciérralo (clic derecho en su icono junto al reloj › Salir) y vuelve a intentarlo.',
+      mbError, MB_OK);
+    Result := False;
+    exit;
+  end;
   if StrictFocusActive() then
   begin
     MsgBox('Tienes una sesión de concentración estricta en curso.' + #13#10 + #13#10 +

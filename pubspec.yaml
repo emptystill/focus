@@ -1,7 +1,7 @@
 name: focus_app
 description: "Focus — bloqueador de contenido explícito con racha y motivación."
 publish_to: 'none'
-version: 0.4.0+5
+version: 0.4.1+6
 
 environment:
   sdk: ^3.5.0
