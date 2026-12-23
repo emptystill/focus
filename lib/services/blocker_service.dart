@@ -1,0 +1,336 @@
+import 'dart:io' show File, Platform;
+
+import 'package:file_selector/file_selector.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/services.dart';
+import 'package:local_auth/local_auth.dart';
+
+import 'backup_crypto.dart';
+import 'desktop_shell.dart';
+import 'windows_notifier.dart';
+import 'windows_protection.dart';
+
+enum ProtectionState { unknown, active, inactive, unsupported }
+
+class BlockerStatus {
+  const BlockerStatus({
+    required this.state,
+    this.blockedCount = 0,
+    this.enabled = false,
+    this.revokedAt,
+    this.guardEnabled = false,
+    this.disabling = false,
+    this.issues = const [],
+    this.guardOutdated = false,
+  });
+
+  /// Windows: hay una versión nueva de Focus Guard para instalar.
+  final bool guardOutdated;
+
+  /// Windows: la desactivación está confirmada y Focus Guard la aplicará en ≤1 min.
+  final bool disabling;
+
+  /// Windows: reglas que Focus Guard no pudo aplicar.
+  final List<String> issues;
+
+  /// El escudo avanzado (servicio de accesibilidad) está activado.
+  final bool guardEnabled;
+
+  final ProtectionState state;
+
+  /// Número total de consultas bloqueadas.
+  final int blockedCount;
+
+  /// La protección debería estar encendida (el usuario no la apagó desde la app).
+  final bool enabled;
+
+  /// Momento en que se apagó desde fuera de la app (Ajustes de Android).
+  final DateTime? revokedAt;
+
+  bool get isActive => state == ProtectionState.active;
+  bool get isSupported => state != ProtectionState.unsupported;
+
+  /// Se apagó sin pasar por la espera obligatoria.
+  bool get interrupted => state == ProtectionState.inactive && enabled;
+
+  static const unknown = BlockerStatus(state: ProtectionState.unknown);
+  static const unsupported = BlockerStatus(state: ProtectionState.unsupported);
+}
+
+/// Puente con el código nativo que hace el bloqueo real.
+/// Android: VPN DNS local (ver BlockerVpnService.kt).
+/// Windows: Focus Guard, tarea del sistema con DNS filtrado (ver windows_protection.dart).
+class BlockerService {
+  static const MethodChannel _channel = MethodChannel('focus_app/blocker');
+
+  final WindowsProtection _win = WindowsProtection();
+  late final WindowsNotifier _notifier = WindowsNotifier();
+
+  /// Funciones nativas de Android (VPN, escudo, widget, notificaciones…).
+  bool get isSupported => !kIsWeb && Platform.isAndroid;
+
+  bool get isWindows => !kIsWeb && Platform.isWindows;
+
+  /// Hay bloqueo real en esta plataforma.
+  bool get canProtect => isSupported || isWindows;
+
+  WindowsProtection get windows => _win;
+
+  /// Bloqueo de la app con huella / Windows Hello.
+  bool get canLock => isSupported || isWindows;
+
+  /// Recordatorios con notificaciones del sistema.
+  bool get canRemind => isSupported || isWindows;
+
+  /// Bloqueo de apps (Android: escudo de accesibilidad; Windows: Focus Guard).
+  bool get canBlockApps => isSupported || isWindows;
+
+  Future<bool> start() async {
+    if (isWindows) return _win.enable();
+    if (!isSupported) return false;
+    try {
+      return await _channel.invokeMethod<bool>('startProtection') ?? false;
+    } on Exception {
+      return false;
+    }
+  }
+
+  /// Apaga la protección (solo tras la espera). En Windows lo aplica Focus Guard.
+  Future<void> stop() async {
+    if (isWindows) return _win.confirmDisable();
+    if (!isSupported) return;
+    try {
+      await _channel.invokeMethod<void>('stopProtection');
+    } on Exception {
+      // ignorado
+    }
+  }
+
+  Future<BlockerStatus> status() async {
+    if (isWindows) {
+      final s = await _win.status();
+      return BlockerStatus(
+        state: s.active ? ProtectionState.active : ProtectionState.inactive,
+        // Si el guardián debería estar encendido pero no responde, alguien lo detuvo.
+        enabled: s.wantsOn && !s.disabling,
+        disabling: s.disabling,
+        issues: s.errors,
+        guardOutdated: s.outdated,
+      );
+    }
+    if (!isSupported) return BlockerStatus.unsupported;
+    try {
+      final m = await _channel.invokeMapMethod<String, dynamic>('getStatus');
+      if (m == null) return BlockerStatus.unknown;
+      final revoked = (m['revokedAt'] as num?)?.toInt() ?? 0;
+      final active = m['active'] as bool? ?? false;
+      return BlockerStatus(
+        state: active ? ProtectionState.active : ProtectionState.inactive,
+        blockedCount: (m['blockedCount'] as num?)?.toInt() ?? 0,
+        enabled: m['enabled'] as bool? ?? false,
+        revokedAt: revoked > 0 ? DateTime.fromMillisecondsSinceEpoch(revoked) : null,
+        guardEnabled: m['guardEnabled'] as bool? ?? false,
+      );
+    } on Exception {
+      return BlockerStatus.unknown;
+    }
+  }
+
+  Future<void> setCustomDomains(List<String> domains) async {
+    if (isWindows) return _win.setCustomDomains(domains);
+    if (!isSupported) return;
+    try {
+      await _channel.invokeMethod<bool>('setCustomDomains', {'domains': domains});
+    } on Exception {
+      // ignorado
+    }
+  }
+
+  /// Windows: el guardián mide la espera desde que ve la petición.
+  Future<void> setDisableRequest(DateTime? at) async {
+    if (isWindows) await _win.setDisableRequest(at);
+  }
+
+  // ---------- Acciones desde notificaciones ----------
+
+  /// Llama a [onAvailable] cuando la app (ya abierta) recibe una acción de una notificación.
+  void listenLaunchActions(void Function() onAvailable) {
+    if (isWindows) {
+      _notifier.listen(onAvailable);
+      return;
+    }
+    if (!isSupported) return;
+    _channel.setMethodCallHandler((call) async {
+      if (call.method == 'launchActionAvailable') onAvailable();
+      return null;
+    });
+  }
+
+  /// Devuelve y borra la acción pendiente (p. ej. 'sos').
+  Future<String?> consumeLaunchAction() async {
+    if (isWindows) return _notifier.consumeAction();
+    return _safe(() => _channel.invokeMethod<String>('consumeLaunchAction'));
+  }
+
+  // ---------- Escudo avanzado ----------
+
+  Future<void> setGuardConfig({
+    required List<String> keywords,
+    required Map<String, String> apps,
+    required int nightStart,
+    required int nightEnd,
+    required DateTime? openFrom,
+    required DateTime? openUntil,
+  }) async {
+    if (isWindows) {
+      // Windows: solo las apps y el horario (las palabras clave son del escudo de Android).
+      await _win.setBlockedApps(apps, nightStart, nightEnd);
+      return;
+    }
+    await _safe(() => _channel.invokeMethod<bool>('setGuardConfig', {
+            'keywords': keywords,
+            'apps': apps,
+            'nightStart': nightStart,
+            'nightEnd': nightEnd,
+            'openFrom': openFrom?.millisecondsSinceEpoch ?? 0,
+            'openUntil': openUntil?.millisecondsSinceEpoch ?? 0,
+          }));
+  }
+
+  /// Apps instaladas con icono en el lanzador: [(paquete, nombre)].
+  Future<List<(String, String)>> getLaunchableApps() async {
+    if (isWindows) return _win.installedPrograms();
+    final list = await _safe(() => _channel.invokeListMethod<Map<dynamic, dynamic>>('getLaunchableApps'));
+    return [
+      for (final m in list ?? const <Map<dynamic, dynamic>>[]) (m['package'] as String, m['label'] as String),
+    ];
+  }
+
+  Future<void> openAccessibilitySettings() => _safe(() => _channel.invokeMethod<bool>('openAccessibilitySettings'));
+
+  Future<void> openAppInfo() => _safe(() => _channel.invokeMethod<bool>('openAppInfo'));
+
+  // ---------- Patrones y recordatorios ----------
+
+  /// Momentos en que Focus bloqueó algo (como mucho uno por minuto).
+  Future<List<DateTime>> getBlockLog() async {
+    final list = await _safe(() => _channel.invokeListMethod<dynamic>('getBlockLog'));
+    return [
+      for (final ms in list ?? const <dynamic>[]) DateTime.fromMillisecondsSinceEpoch((ms as num).toInt()),
+    ];
+  }
+
+  Future<void> setReminders(String json) async {
+    if (isWindows) return _notifier.schedule(json);
+    await _safe(() => _channel.invokeMethod<bool>('setReminders', {'json': json}));
+  }
+
+  // ---------- Widget ----------
+
+  Future<void> updateWidget(DateTime streakStart) =>
+      _safe(() => _channel.invokeMethod<bool>('updateWidget', {'streakStart': streakStart.millisecondsSinceEpoch}));
+
+  // ---------- Contacto de emergencia ----------
+
+  /// type: 'call' | 'sms' | 'whatsapp'
+  Future<bool> contact(String type, String phone, String message) async {
+    if (isWindows) {
+      final digits = phone.replaceAll(RegExp(r'[^0-9]'), '');
+      if (digits.isEmpty) return false;
+      return switch (type) {
+        'whatsapp' => WindowsProtection.openUrl('https://wa.me/$digits?text=${Uri.encodeComponent(message)}'),
+        'call' => WindowsProtection.openUrl('tel:+$digits'),
+        _ => Future.value(false),
+      };
+    }
+    return await _safe(() => _channel.invokeMethod<bool>('contact', {'type': type, 'phone': phone, 'message': message})) ??
+        false;
+  }
+
+  /// Contacto disponible en esta plataforma (Windows: WhatsApp y llamada vía Enlace Móvil).
+  bool get canContact => isSupported || isWindows;
+
+  // ---------- Bloqueo con huella / PIN ----------
+
+  Future<bool> canAuthenticate() async {
+    if (isWindows) {
+      try {
+        return await LocalAuthentication().isDeviceSupported();
+      } catch (_) {
+        return false;
+      }
+    }
+    return await _safe(() => _channel.invokeMethod<bool>('canAuthenticate')) ?? false;
+  }
+
+  Future<bool> authenticate(String reason) async {
+    if (isWindows) {
+      try {
+        return await DesktopShell.instance.keepOpen(() => LocalAuthentication().authenticate(localizedReason: reason));
+      } catch (_) {
+        return false;
+      }
+    }
+    return await _safe(() => _channel.invokeMethod<bool>('authenticate', {'reason': reason})) ?? false;
+  }
+
+  // ---------- Copia de seguridad ----------
+
+  /// Pide al usuario dónde guardar la copia (se guarda cifrada).
+  /// Devuelve true si se guardó, false si falló y null si canceló.
+  Future<bool?> saveBackup(String content, String fileName) async {
+    if (isWindows) {
+      final loc = await DesktopShell.instance.keepOpen(
+        () => getSaveLocation(
+          suggestedName: fileName,
+          acceptedTypeGroups: const [XTypeGroup(label: 'Copia de Focus', extensions: ['focus'])],
+        ),
+      );
+      if (loc == null) return null;
+      try {
+        await File(loc.path).writeAsBytes(BackupCrypto.encrypt(content), flush: true);
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
+    final r = await _safe(() => _channel.invokeMethod<Object>('saveBackup', {'content': content, 'fileName': fileName}));
+    if (r == 'cancelled') return null;
+    return r == true;
+  }
+
+  /// Pide al usuario el archivo de copia. Devuelve su contenido, '' si no es
+  /// una copia válida de Focus, o null si canceló.
+  Future<String?> openBackup() async {
+    if (isWindows) {
+      final file = await DesktopShell.instance.keepOpen(
+        () => openFile(acceptedTypeGroups: const [XTypeGroup(label: 'Copia de Focus', extensions: ['focus'])]),
+      );
+      if (file == null) return null;
+      try {
+        return BackupCrypto.decrypt(await file.readAsBytes()) ?? '';
+      } catch (_) {
+        return '';
+      }
+    }
+    return _safe(() => _channel.invokeMethod<String>('openBackup'));
+  }
+
+  Future<T?> _safe<T>(Future<T?> Function() call) async {
+    if (!isSupported) return null;
+    try {
+      return await call();
+    } on Exception {
+      return null;
+    }
+  }
+
+  Future<void> openVpnSettings() async {
+    if (!isSupported) return;
+    try {
+      await _channel.invokeMethod<bool>('openVpnSettings');
+    } on Exception {
+      // ignorado
+    }
+  }
+}

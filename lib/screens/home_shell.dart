@@ -1,0 +1,243 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../services/desktop_shell.dart';
+import '../state/app_state.dart';
+import 'home_screen.dart';
+import 'progress_screen.dart';
+import 'protection_screen.dart';
+import 'body_screen.dart';
+import 'checkin.dart';
+import 'sos_screen.dart';
+
+class HomeShell extends StatefulWidget {
+  const HomeShell({super.key, required this.state});
+
+  final AppState state;
+
+  @override
+  State<HomeShell> createState() => _HomeShellState();
+}
+
+class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
+  /// Tiempo en segundo plano tras el cual se vuelve a pedir la huella.
+  static const _relockAfter = Duration(seconds: 30);
+
+  int _index = 0;
+  // Android: huella/PIN. Windows: Windows Hello.
+  late bool _locked = widget.state.appLockEnabled && widget.state.blocker.canLock;
+  bool _authInProgress = false;
+  bool _pendingSos = false;
+  String? _pendingCheckIn;
+  String? _pendingMessage;
+  DateTime? _pausedAt;
+
+  AppState get state => widget.state;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    state.blocker.listenLaunchActions(_consumeLaunchAction);
+    state.trainNowRequests.addListener(_goToBody);
+    if (DesktopShell.isDesktop) {
+      DesktopShell.instance.onSos = () {
+        if (mounted && !_locked) openSos(context, state);
+      };
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_locked) _unlock();
+      _consumeLaunchAction();
+    });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    state.trainNowRequests.removeListener(_goToBody);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState lifecycle) {
+    // En Windows, minimizar la ventana es "hidden".
+    if (lifecycle == AppLifecycleState.paused || lifecycle == AppLifecycleState.hidden) {
+      _pausedAt ??= DateTime.now();
+    } else if (lifecycle == AppLifecycleState.resumed) {
+      state.refreshStatus();
+      state.refreshInsights();
+      final pausedAt = _pausedAt;
+      _pausedAt = null;
+      if (state.appLockEnabled && state.blocker.canLock && pausedAt != null && DateTime.now().difference(pausedAt) > _relockAfter) {
+        setState(() => _locked = true);
+        _unlock();
+      }
+      _consumeLaunchAction();
+    }
+  }
+
+  Future<void> _consumeLaunchAction() async {
+    final action = await state.blocker.consumeLaunchAction();
+    if (action == null || !mounted) return;
+    // Windows: al tocar una notificación, Focus sale de la bandeja.
+    if (DesktopShell.isDesktop) await DesktopShell.instance.show();
+    if (!mounted) return;
+    if (action == 'checkin_morning' || action == 'checkin_evening') {
+      Navigator.of(context).popUntil((r) => r.isFirst);
+      setState(() => _index = 0);
+      if (_locked) {
+        _pendingCheckIn = action;
+      } else {
+        _openCheckIn(action);
+      }
+      return;
+    }
+    String? message;
+    if (action.startsWith('blocked:')) {
+      message = action.substring('blocked:'.length);
+      unawaited(state.refreshStatus());
+    } else if (action != 'sos') {
+      return;
+    }
+    // Si ya hay un SOS abierto, lo cerramos para mostrar el nuevo.
+    Navigator.of(context).popUntil((r) => r.isFirst);
+    if (_locked) {
+      _pendingSos = true; // se abrirá al desbloquear
+      _pendingMessage = message;
+    } else {
+      openSos(context, state, blockedMessage: message);
+    }
+  }
+
+  Future<void> _unlock() async {
+    if (_authInProgress) return;
+    _authInProgress = true;
+    final ok = await state.blocker.authenticate('Desbloquea para ver tu racha');
+    _authInProgress = false;
+    if (!ok || !mounted) return;
+    setState(() => _locked = false);
+    if (_pendingCheckIn != null) {
+      _openCheckIn(_pendingCheckIn!);
+      _pendingCheckIn = null;
+    }
+    if (_pendingSos) {
+      _pendingSos = false;
+      openSos(context, state, blockedMessage: _pendingMessage);
+      _pendingMessage = null;
+    }
+  }
+
+  void _goToBody() {
+    if (mounted) setState(() => _index = 3);
+  }
+
+  void _openCheckIn(String action) {
+    if (action == 'checkin_morning') {
+      showMorningCheckIn(context, state);
+    } else {
+      showEveningCheckIn(context, state);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_locked) return _LockView(onUnlock: _unlock);
+
+    return ListenableBuilder(
+      listenable: state,
+      builder: (context, _) {
+        final showBadge = state.status.isSupported && !state.status.isActive;
+        // Cuerpo (Mi Rutina) solo en el teléfono.
+        final withBody = state.blocker.isSupported;
+        final index = withBody ? _index : _index.clamp(0, 2);
+        return PopScope(
+          canPop: _index == 0,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop) setState(() => _index = 0);
+          },
+          child: Scaffold(
+          body: IndexedStack(
+            index: index,
+            children: [
+              ListenableBuilder(
+                listenable: state.clock,
+                builder: (context, _) => HomeScreen(
+                  state: state,
+                  onOpenProtection: () => setState(() => _index = 1),
+                  onOpenBody: () => setState(() => _index = 3),
+                ),
+              ),
+              ListenableBuilder(
+                listenable: state.clock,
+                builder: (context, _) => ProtectionScreen(state: state),
+              ),
+              ProgressScreen(state: state),
+              if (withBody) BodyScreen(state: state),
+            ],
+          ),
+          bottomNavigationBar: NavigationBar(
+            selectedIndex: index,
+            onDestinationSelected: (i) => setState(() => _index = i),
+            destinations: [
+              const NavigationDestination(
+                icon: Icon(Icons.local_fire_department_outlined),
+                selectedIcon: Icon(Icons.local_fire_department),
+                label: 'Racha',
+              ),
+              NavigationDestination(
+                icon: Badge(isLabelVisible: showBadge, child: const Icon(Icons.shield_outlined)),
+                selectedIcon: Badge(isLabelVisible: showBadge, child: const Icon(Icons.shield)),
+                label: 'Protección',
+              ),
+              const NavigationDestination(
+                icon: Icon(Icons.insights_outlined),
+                selectedIcon: Icon(Icons.insights),
+                label: 'Progreso',
+              ),
+              if (withBody)
+                const NavigationDestination(
+                  icon: Icon(Icons.fitness_center_outlined),
+                  selectedIcon: Icon(Icons.fitness_center),
+                  label: 'Cuerpo',
+                ),
+            ],
+          ),
+        ),
+        );
+      },
+    );
+  }
+}
+
+class _LockView extends StatelessWidget {
+  const _LockView({required this.onUnlock});
+
+  final VoidCallback onUnlock;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Scaffold(
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.lock_outline, size: 64, color: theme.colorScheme.primary),
+              const SizedBox(height: 16),
+              Text('Focus está bloqueado', style: theme.textTheme.titleLarge),
+              const SizedBox(height: 24),
+              FilledButton.icon(
+                icon: const Icon(Icons.fingerprint),
+                label: const Text('Desbloquear'),
+                onPressed: onUnlock,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -1,0 +1,843 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../services/blocker_service.dart';
+import 'body.dart';
+import 'insights.dart';
+
+/// Hitos de la racha, en días.
+const List<int> kMilestones = [1, 3, 7, 14, 21, 30, 60, 90, 180, 365];
+
+class Relapse {
+  Relapse({required this.date, required this.streakDays, this.note, this.triggers = const []});
+
+  final DateTime date;
+  final int streakDays;
+  final String? note;
+  final List<String> triggers;
+
+  Map<String, dynamic> toJson() => {
+        'date': date.toIso8601String(),
+        'streakDays': streakDays,
+        'note': note,
+        'triggers': triggers,
+      };
+
+  factory Relapse.fromJson(Map<String, dynamic> j) => Relapse(
+        date: DateTime.parse(j['date'] as String),
+        streakDays: (j['streakDays'] as num).toInt(),
+        note: j['note'] as String?,
+        triggers: (j['triggers'] as List<dynamic>? ?? []).cast<String>(),
+      );
+}
+
+/// App bloqueada por el escudo avanzado.
+class BlockedApp {
+  BlockedApp({required this.package, required this.label, required this.nightOnly});
+
+  final String package;
+  final String label;
+
+  /// true: sólo en horario nocturno; false: siempre.
+  final bool nightOnly;
+
+  Map<String, dynamic> toJson() => {'label': label, 'nightOnly': nightOnly};
+
+  factory BlockedApp.fromJson(String package, Map<String, dynamic> j) => BlockedApp(
+        package: package,
+        label: j['label'] as String? ?? package,
+        nightOnly: j['nightOnly'] as bool? ?? false,
+      );
+}
+
+/// Resumen de una copia de seguridad antes de restaurarla.
+class BackupInfo {
+  const BackupInfo({this.created, this.streakStart, required this.hasRutina});
+
+  final DateTime? created;
+  final DateTime? streakStart;
+  final bool hasRutina;
+}
+
+/// Estado global de la app: racha, recaídas, tentaciones superadas,
+/// protección y la espera obligatoria para desactivarla.
+class AppState extends ChangeNotifier {
+  AppState._(this._prefs, this.blocker);
+
+  /// Tiempo que hay que esperar para poder desactivar la protección.
+  static const Duration disableDelay = Duration(minutes: 45);
+
+  /// Una vez cumplida la espera, hay este margen para confirmar; si no, se cancela.
+  static const Duration confirmWindow = Duration(minutes: 10);
+
+  static const _kStreakStart = 'streak_start';
+  static const _kBest = 'best_streak_days';
+  static const _kUrges = 'urges_defeated';
+  static const _kReason = 'reason'; // versión antigua: una sola razón
+  static const _kReasons = 'reasons';
+  static const _kLetter = 'letter';
+  static const _kCustom = 'custom_domains';
+  static const _kDisableReq = 'disable_requested_at';
+  static const _kRelapses = 'relapses';
+  static const _kContactName = 'contact_name';
+  static const _kContactPhone = 'contact_phone';
+  static const _kAppLock = 'app_lock';
+  static const _kKeywords = 'guard_keywords';
+  static const _kBlockedApps = 'guard_apps';
+  static const _kNightStart = 'night_start';
+  static const _kNightEnd = 'night_end';
+  static const _kUrgeEvents = 'urge_events';
+  static const _kCheckIns = 'check_ins';
+  static const _kReminders = 'reminders';
+  static const _kBody = 'body_summary';
+
+  static Future<AppState> create() async {
+    final prefs = await SharedPreferences.getInstance();
+    final state = AppState._(prefs, BlockerService());
+    state._load();
+    state._startTicker();
+    unawaited(state.blocker.setCustomDomains(state.customDomains));
+    unawaited(state.refreshStatus());
+    unawaited(state.blocker.updateWidget(state.streakStart));
+    unawaited(state._syncGuard());
+    unawaited(state.refreshInsights());
+    return state;
+  }
+
+  final SharedPreferences _prefs;
+  final BlockerService blocker;
+
+  late DateTime streakStart;
+  int _bestStreakDays = 0;
+  List<Relapse> relapses = [];
+  int urgesDefeated = 0;
+
+  /// "Mis razones": por qué haces esto (se muestran en el inicio y en el SOS).
+  List<String> reasons = [];
+
+  /// Carta a ti mismo para leer en el momento de la tentación.
+  String letter = '';
+  List<String> customDomains = [];
+  DateTime? disableRequestedAt;
+  BlockerStatus status = BlockerStatus.unknown;
+  DateTime now = DateTime.now();
+  String contactName = '';
+  String contactPhone = '';
+  bool appLockEnabled = false;
+
+  /// Palabras extra que el escudo avanzado bloquea.
+  List<String> customKeywords = [];
+
+  /// Apps bloqueadas: paquete -> BlockedApp.
+  Map<String, BlockedApp> blockedApps = {};
+
+  /// Resumen de Mi Rutina (pestaña Cuerpo).
+  BodySummary? body;
+
+  /// Cada incremento pide a la pestaña Cuerpo abrir la sesión rápida.
+  final ValueNotifier<int> trainNowRequests = ValueNotifier(0);
+
+  List<UrgeEvent> urgeEvents = [];
+  Map<String, CheckIn> checkIns = {};
+  List<DateTime> blockLog = [];
+
+  /// Recordatorios: minutos desde medianoche.
+  bool morningReminder = true;
+  int morningAt = 9 * 60;
+  bool eveningReminder = true;
+  int eveningAt = 21 * 60 + 30;
+  bool riskAlerts = true;
+
+  /// Horario nocturno en minutos desde medianoche.
+  int nightStart = 23 * 60;
+  int nightEnd = 6 * 60;
+
+  Timer? _ticker;
+  int _ticks = 0;
+
+  /// Reloj de cada segundo. Sólo lo escuchan las partes que muestran contadores,
+  /// para no redibujar toda la app cada segundo.
+  final ValueNotifier<DateTime> clock = ValueNotifier(DateTime.now());
+
+  void _load() {
+    // Valores por defecto (importa al recargar tras restaurar una copia).
+    body = null;
+    checkIns = {};
+    blockedApps = {};
+    relapses = [];
+    morningReminder = true;
+    morningAt = 9 * 60;
+    eveningReminder = true;
+    eveningAt = 21 * 60 + 30;
+    riskAlerts = true;
+    final start = _prefs.getString(_kStreakStart);
+    if (start == null) {
+      streakStart = DateTime.now();
+      _prefs.setString(_kStreakStart, streakStart.toIso8601String());
+    } else {
+      streakStart = DateTime.tryParse(start) ?? DateTime.now();
+    }
+    _bestStreakDays = _prefs.getInt(_kBest) ?? 0;
+    urgesDefeated = _prefs.getInt(_kUrges) ?? 0;
+    reasons = _prefs.getStringList(_kReasons) ?? [];
+    final oldReason = _prefs.getString(_kReason) ?? '';
+    if (oldReason.isNotEmpty && !reasons.contains(oldReason)) {
+      reasons.insert(0, oldReason);
+      _prefs.setStringList(_kReasons, reasons);
+    }
+    _prefs.remove(_kReason);
+    letter = _prefs.getString(_kLetter) ?? '';
+    customDomains = _prefs.getStringList(_kCustom) ?? [];
+    contactName = _prefs.getString(_kContactName) ?? '';
+    contactPhone = _prefs.getString(_kContactPhone) ?? '';
+    appLockEnabled = _prefs.getBool(_kAppLock) ?? false;
+    customKeywords = _prefs.getStringList(_kKeywords) ?? [];
+    nightStart = _prefs.getInt(_kNightStart) ?? 23 * 60;
+    nightEnd = _prefs.getInt(_kNightEnd) ?? 6 * 60;
+    final bodyRaw = _prefs.getString(_kBody);
+    if (bodyRaw != null) {
+      try {
+        body = BodySummary.fromJson(jsonDecode(bodyRaw) as Map<String, dynamic>);
+      } catch (_) {}
+    }
+    urgeEvents = _decodeList(_kUrgeEvents, UrgeEvent.fromJson);
+    final ciRaw = _prefs.getString(_kCheckIns);
+    if (ciRaw != null) {
+      try {
+        final m = jsonDecode(ciRaw) as Map<String, dynamic>;
+        checkIns = m.map((k, v) => MapEntry(k, CheckIn.fromJson(v as Map<String, dynamic>)));
+      } catch (_) {
+        checkIns = {};
+      }
+    }
+    final remRaw = _prefs.getString(_kReminders);
+    if (remRaw != null) {
+      try {
+        final r = jsonDecode(remRaw) as Map<String, dynamic>;
+        morningReminder = r['morningOn'] as bool? ?? true;
+        morningAt = (r['morningAt'] as num?)?.toInt() ?? 9 * 60;
+        eveningReminder = r['eveningOn'] as bool? ?? true;
+        eveningAt = (r['eveningAt'] as num?)?.toInt() ?? 21 * 60 + 30;
+        riskAlerts = r['riskOn'] as bool? ?? true;
+      } catch (_) {}
+    }
+    final appsRaw = _prefs.getString(_kBlockedApps);
+    if (appsRaw != null) {
+      try {
+        final m = jsonDecode(appsRaw) as Map<String, dynamic>;
+        blockedApps = m.map((k, v) => MapEntry(k, BlockedApp.fromJson(k, v as Map<String, dynamic>)));
+      } catch (_) {
+        blockedApps = {};
+      }
+    }
+    final req = _prefs.getString(_kDisableReq);
+    disableRequestedAt = req == null ? null : DateTime.tryParse(req);
+
+    final raw = _prefs.getString(_kRelapses);
+    if (raw != null) {
+      try {
+        final list = jsonDecode(raw) as List<dynamic>;
+        relapses = list.map((e) => Relapse.fromJson(e as Map<String, dynamic>)).toList();
+      } catch (_) {
+        relapses = [];
+      }
+    }
+  }
+
+  List<T> _decodeList<T>(String key, T Function(Map<String, dynamic>) fromJson) {
+    final raw = _prefs.getString(key);
+    if (raw == null) return [];
+    try {
+      return (jsonDecode(raw) as List<dynamic>).map((e) => fromJson(e as Map<String, dynamic>)).toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  void _startTicker() {
+    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+      final previous = now;
+      now = DateTime.now();
+      _ticks++;
+      _expireDisableRequestIfNeeded();
+      if (_ticks % 5 == 0) unawaited(refreshStatus());
+      clock.value = now;
+      // Al cambiar de día (o de franja mañana/noche) sí se actualiza todo.
+      if (previous.day != now.day || (previous.hour < 17) != (now.hour < 17)) notifyListeners();
+    });
+  }
+
+  bool _disposed = false;
+
+  /// Las tareas en segundo plano (p. ej. leer el estado) pueden terminar después de cerrar.
+  @override
+  void notifyListeners() {
+    if (!_disposed) super.notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _ticker?.cancel();
+    clock.dispose();
+    trainNowRequests.dispose();
+    super.dispose();
+  }
+
+  // ---------------- Racha ----------------
+
+  Duration get streak {
+    final d = now.difference(streakStart);
+    return d.isNegative ? Duration.zero : d;
+  }
+
+  int get streakDays => streak.inDays;
+
+  int get bestStreakDays => math.max(_bestStreakDays, streakDays);
+
+  int? get nextMilestone {
+    for (final m in kMilestones) {
+      if (m > streakDays) return m;
+    }
+    return null;
+  }
+
+  int get previousMilestone {
+    var prev = 0;
+    for (final m in kMilestones) {
+      if (m <= streakDays) prev = m;
+    }
+    return prev;
+  }
+
+  /// Progreso (0..1) entre el hito anterior y el siguiente.
+  double get progressToNextMilestone {
+    final next = nextMilestone;
+    if (next == null) return 1;
+    final prev = previousMilestone;
+    final exactDays = streak.inMinutes / Duration.minutesPerDay;
+    return ((exactDays - prev) / (next - prev)).clamp(0.0, 1.0).toDouble();
+  }
+
+  Future<void> registerRelapse({String? note, List<String> triggers = const []}) async {
+    _bestStreakDays = bestStreakDays;
+    relapses.insert(
+      0,
+      Relapse(
+        date: DateTime.now(),
+        streakDays: streakDays,
+        note: (note == null || note.trim().isEmpty) ? null : note.trim(),
+        triggers: triggers,
+      ),
+    );
+    streakStart = DateTime.now();
+    now = streakStart;
+    await _prefs.setInt(_kBest, _bestStreakDays);
+    await _prefs.setString(_kStreakStart, streakStart.toIso8601String());
+    await _prefs.setString(_kRelapses, jsonEncode(relapses.map((r) => r.toJson()).toList()));
+    await blocker.updateWidget(streakStart);
+    notifyListeners();
+    unawaited(_syncReminders());
+  }
+
+  // ---------------- Contacto de emergencia ----------------
+
+  bool get hasContact => contactPhone.trim().isNotEmpty;
+
+  Future<void> setEmergencyContact(String name, String phone) async {
+    contactName = name.trim();
+    contactPhone = phone.trim();
+    await _prefs.setString(_kContactName, contactName);
+    await _prefs.setString(_kContactPhone, contactPhone);
+    notifyListeners();
+  }
+
+  // ---------------- Bloqueo de la app ----------------
+
+  Future<void> setAppLock(bool enabled) async {
+    appLockEnabled = enabled;
+    await _prefs.setBool(_kAppLock, enabled);
+    notifyListeners();
+  }
+
+  Future<void> registerUrgeDefeated({List<String> triggers = const []}) async {
+    urgesDefeated++;
+    urgeEvents.add(UrgeEvent(date: DateTime.now(), triggers: triggers));
+    if (urgeEvents.length > 500) urgeEvents = urgeEvents.sublist(urgeEvents.length - 500);
+    await _prefs.setInt(_kUrges, urgesDefeated);
+    await _prefs.setString(_kUrgeEvents, jsonEncode(urgeEvents.map((e) => e.toJson()).toList()));
+    notifyListeners();
+    unawaited(_syncReminders());
+  }
+
+  /// Una de tus razones, distinta cada día.
+  String get reasonOfTheDay {
+    if (reasons.isEmpty) return '';
+    final day = DateTime(now.year, now.month, now.day).difference(DateTime(2024)).inDays;
+    return reasons[day % reasons.length];
+  }
+
+  Future<void> setReasons(List<String> values) async {
+    reasons = [for (final r in values) if (r.trim().isNotEmpty) r.trim()];
+    await _prefs.setStringList(_kReasons, reasons);
+    notifyListeners();
+  }
+
+  Future<void> setLetter(String value) async {
+    letter = value.trim();
+    await _prefs.setString(_kLetter, letter);
+    notifyListeners();
+  }
+
+  // ---------------- Protección ----------------
+
+  Future<bool> enableProtection() async {
+    final ok = await blocker.start();
+    await Future<void>.delayed(const Duration(milliseconds: 800));
+    await refreshStatus();
+    return ok;
+  }
+
+  Future<void> refreshStatus() async {
+    final s = await blocker.status();
+    final changed = s.state != status.state ||
+        s.blockedCount != status.blockedCount ||
+        s.enabled != status.enabled ||
+        s.revokedAt != status.revokedAt ||
+        s.guardEnabled != status.guardEnabled ||
+        s.disabling != status.disabling ||
+        s.guardOutdated != status.guardOutdated ||
+        s.issues.length != status.issues.length;
+    status = s;
+    if (changed) notifyListeners();
+  }
+
+  // ---------------- Espera obligatoria ----------------
+
+  bool get disablePending => disableRequestedAt != null;
+
+  Duration get disableRemaining {
+    final req = disableRequestedAt;
+    if (req == null) return Duration.zero;
+    final r = req.add(disableDelay).difference(now);
+    return r.isNegative ? Duration.zero : r;
+  }
+
+  bool get canConfirmDisable => disablePending && disableRemaining == Duration.zero;
+
+  Duration get confirmWindowRemaining {
+    final req = disableRequestedAt;
+    if (req == null) return Duration.zero;
+    final r = req.add(disableDelay + confirmWindow).difference(now);
+    return r.isNegative ? Duration.zero : r;
+  }
+
+  double get disableProgress {
+    if (!disablePending) return 0;
+    final done = disableDelay - disableRemaining;
+    return (done.inSeconds / disableDelay.inSeconds).clamp(0.0, 1.0).toDouble();
+  }
+
+  Future<void> requestDisable() async {
+    disableRequestedAt = DateTime.now();
+    await _prefs.setString(_kDisableReq, disableRequestedAt!.toIso8601String());
+    await _syncGuard();
+    notifyListeners();
+  }
+
+  /// El usuario se arrepiente de desactivar: cuenta como tentación superada.
+  Future<void> cancelDisable() async {
+    disableRequestedAt = null;
+    await _prefs.remove(_kDisableReq);
+    await _syncGuard();
+    await registerUrgeDefeated();
+  }
+
+  Future<void> confirmDisable() async {
+    if (!canConfirmDisable) return;
+    // Primero se apaga (en Windows: se confirma al guardián, que aún necesita la petición).
+    await blocker.stop();
+    disableRequestedAt = null;
+    await _prefs.remove(_kDisableReq);
+    await _syncGuard();
+    await Future<void>.delayed(const Duration(milliseconds: 600));
+    await refreshStatus();
+  }
+
+  void _expireDisableRequestIfNeeded() {
+    final req = disableRequestedAt;
+    if (req != null && now.isAfter(req.add(disableDelay + confirmWindow))) {
+      // Pasó la ventana sin confirmar: la tentación se fue sola.
+      disableRequestedAt = null;
+      _prefs.remove(_kDisableReq);
+      unawaited(_syncGuard());
+      unawaited(registerUrgeDefeated());
+    }
+  }
+
+  // ---------------- Revisión diaria y patrones ----------------
+
+  CheckIn get today => checkIns[dayKey(now)] ?? CheckIn();
+
+  Future<void> commitToday(String plan) async {
+    final c = today
+      ..committedAt = DateTime.now()
+      ..plan = plan.trim();
+    checkIns[dayKey(now)] = c;
+    await _saveCheckIns();
+  }
+
+  Future<void> reviewToday({required int mood, required int energy, required int urges, String note = ''}) async {
+    final c = today
+      ..reviewedAt = DateTime.now()
+      ..mood = mood
+      ..energy = energy
+      ..urges = urges
+      ..note = note.trim();
+    checkIns[dayKey(now)] = c;
+    await _saveCheckIns();
+  }
+
+  Future<void> _saveCheckIns() async {
+    // Se guardan los últimos 120 días.
+    if (checkIns.length > 120) {
+      final keys = checkIns.keys.toList()..sort();
+      for (final k in keys.take(checkIns.length - 120)) {
+        checkIns.remove(k);
+      }
+    }
+    await _prefs.setString(_kCheckIns, jsonEncode(checkIns.map((k, v) => MapEntry(k, v.toJson()))));
+    notifyListeners();
+  }
+
+  /// Revisiones de los últimos [days] días que tienen repaso nocturno.
+  List<CheckIn> recentReviews(int days) => [
+        for (var i = 0; i < days; i++)
+          if (checkIns[dayKey(now.subtract(Duration(days: i)))]?.reviewed ?? false)
+            checkIns[dayKey(now.subtract(Duration(days: i)))]!,
+      ];
+
+  Insights? _insights;
+  String? _insightsKey;
+
+  /// Se recalcula sólo cuando cambian los datos (o el día).
+  Insights get insights {
+    final key = '${urgeEvents.length}|${relapses.length}|${blockLog.length}|'
+        '${body?.workoutDates.length}|${dayKey(now)}';
+    if (key != _insightsKey || _insights == null) {
+      _insightsKey = key;
+      _insights = Insights(
+        urges: urgeEvents,
+        relapseDates: relapses.map((r) => r.date).toList(),
+        relapseTriggers: relapses.map((r) => r.triggers).toList(),
+        blocks: blockLog,
+        workoutDates: body?.workoutDates ?? const [],
+        today: now,
+      );
+    }
+    return _insights!;
+  }
+
+  // ---------------- Cuerpo (Mi Rutina) ----------------
+
+  /// Mi Rutina guardó sus datos: actualizamos el resumen.
+  void updateBodyFromRutina(String raw) {
+    final summary = BodySummary.fromRutinaState(raw);
+    if (summary == null) return;
+    body = summary;
+    _prefs.setString(_kBody, jsonEncode(summary.toJson()));
+    notifyListeners();
+  }
+
+  /// Desde el SOS: cambiar las ganas por una sesión rápida de entrenamiento.
+  void requestTrainNow() => trainNowRequests.value++;
+
+  /// El SOS se cerró eligiendo entrenar.
+  bool trainNowPending = false;
+
+  /// La pestaña Cuerpo registra aquí cómo leer y escribir los datos de Mi Rutina
+  /// (para incluirlos en la copia de seguridad de Focus).
+  Future<String?> Function()? exportRutina;
+  Future<bool> Function(String data)? importRutina;
+
+  // ---------------- Copia de seguridad ----------------
+
+  static const _kLastBackup = 'last_backup';
+  static const _backupApp = 'focus';
+  static const _backupVersion = 1;
+
+  /// Claves que una copia nunca restaura: la espera para desactivar sigue su curso.
+  static const _notRestored = {_kDisableReq, _kLastBackup};
+
+  DateTime? get lastBackup {
+    final v = _prefs.getString(_kLastBackup);
+    return v == null ? null : DateTime.tryParse(v);
+  }
+
+  /// Todo Focus (y Mi Rutina con sus fotos, si está disponible) en un JSON.
+  Future<String> exportBackup() async {
+    final prefs = <String, Object>{};
+    for (final k in _prefs.getKeys()) {
+      if (_notRestored.contains(k)) continue;
+      final v = _prefs.get(k);
+      if (v is String) prefs[k] = {'s': v};
+      if (v is int) prefs[k] = {'i': v};
+      if (v is double) prefs[k] = {'d': v};
+      if (v is bool) prefs[k] = {'b': v};
+      if (v is List) prefs[k] = {'l': v.cast<String>()};
+    }
+    String? rutina;
+    try {
+      rutina = await exportRutina?.call();
+    } catch (_) {}
+    return jsonEncode({
+      'app': _backupApp,
+      'version': _backupVersion,
+      'created': DateTime.now().toIso8601String(),
+      'prefs': prefs,
+      'rutina': rutina,
+    });
+  }
+
+  Future<void> markBackupSaved() async {
+    await _prefs.setString(_kLastBackup, DateTime.now().toIso8601String());
+    notifyListeners();
+  }
+
+  /// Lee la fecha y el resumen de una copia sin restaurarla (para confirmar).
+  static BackupInfo? inspectBackup(String json) {
+    try {
+      final data = jsonDecode(json) as Map<String, dynamic>;
+      if (data['app'] != _backupApp || data['prefs'] is! Map) return null;
+      final prefs = data['prefs'] as Map<String, dynamic>;
+      final start = (prefs[_kStreakStart] as Map?)?['s'] as String?;
+      return BackupInfo(
+        created: DateTime.tryParse(data['created'] as String? ?? ''),
+        streakStart: start == null ? null : DateTime.tryParse(start),
+        hasRutina: data['rutina'] is String,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Restaura una copia. Nunca baja la protección: las palabras clave, los dominios
+  /// y las apps bloqueadas se suman a los actuales, no se reemplazan.
+  /// Devuelve false si la copia no es válida.
+  Future<bool> restoreBackup(String json) async {
+    final Map<String, dynamic> data;
+    try {
+      data = jsonDecode(json) as Map<String, dynamic>;
+    } catch (_) {
+      return false;
+    }
+    if (data['app'] != _backupApp || data['prefs'] is! Map) return false;
+    final incoming = data['prefs'] as Map<String, dynamic>;
+
+    final keepKeywords = {...customKeywords};
+    final keepDomains = {...customDomains};
+    final keepApps = Map.of(blockedApps);
+
+    for (final k in _prefs.getKeys().toList()) {
+      if (!_notRestored.contains(k)) await _prefs.remove(k);
+    }
+    for (final e in incoming.entries) {
+      if (_notRestored.contains(e.key) || e.value is! Map) continue;
+      final v = e.value as Map<String, dynamic>;
+      if (v.containsKey('s')) await _prefs.setString(e.key, v['s'] as String);
+      if (v.containsKey('i')) await _prefs.setInt(e.key, (v['i'] as num).toInt());
+      if (v.containsKey('d')) await _prefs.setDouble(e.key, (v['d'] as num).toDouble());
+      if (v.containsKey('b')) await _prefs.setBool(e.key, v['b'] as bool);
+      if (v.containsKey('l')) await _prefs.setStringList(e.key, (v['l'] as List).cast<String>());
+    }
+
+    _load();
+    customKeywords = {...keepKeywords, ...customKeywords}.toList();
+    customDomains = {...keepDomains, ...customDomains}.toList();
+    blockedApps = {...blockedApps, ...keepApps};
+    await _prefs.setStringList(_kCustom, customDomains);
+    await _saveGuard();
+
+    final rutina = data['rutina'];
+    if (rutina is String) {
+      try {
+        await importRutina?.call(rutina);
+      } catch (_) {}
+    }
+
+    await blocker.setCustomDomains(customDomains);
+    await blocker.updateWidget(streakStart);
+    await _syncGuard();
+    await _syncReminders();
+    _insights = null;
+    notifyListeners();
+    return true;
+  }
+
+  /// Lee el registro de bloqueos del sistema y reprograma los recordatorios.
+  Future<void> refreshInsights() async {
+    blockLog = await blocker.getBlockLog();
+    notifyListeners();
+    await _syncReminders();
+  }
+
+  Future<void> setReminders({bool? morningOn, int? morning, bool? eveningOn, int? evening, bool? riskOn}) async {
+    morningReminder = morningOn ?? morningReminder;
+    morningAt = morning ?? morningAt;
+    eveningReminder = eveningOn ?? eveningReminder;
+    eveningAt = evening ?? eveningAt;
+    riskAlerts = riskOn ?? riskAlerts;
+    await _prefs.setString(
+      _kReminders,
+      jsonEncode({
+        'morningOn': morningReminder,
+        'morningAt': morningAt,
+        'eveningOn': eveningReminder,
+        'eveningAt': eveningAt,
+        'riskOn': riskAlerts,
+      }),
+    );
+    notifyListeners();
+    await _syncReminders();
+  }
+
+  Future<void> _syncReminders() {
+    final list = <Map<String, dynamic>>[
+      if (morningReminder)
+        {
+          'id': 1,
+          'weekday': 0,
+          'hour': morningAt ~/ 60,
+          'minute': morningAt % 60,
+          'title': '☀️ Tu compromiso de hoy',
+          'text': 'Empieza el día eligiendo tu libertad. Toca para comprometerte.',
+          'action': 'checkin_morning',
+        },
+      if (eveningReminder)
+        {
+          'id': 2,
+          'weekday': 0,
+          'hour': eveningAt ~/ 60,
+          'minute': eveningAt % 60,
+          'title': '🌙 ¿Cómo te fue hoy?',
+          'text': 'Tómate 30 segundos para tu revisión del día.',
+          'action': 'checkin_evening',
+        },
+    ];
+    if (riskAlerts) {
+      final slots = insights.riskSlots();
+      for (var i = 0; i < slots.length; i++) {
+        final slot = slots[i];
+        // Aviso 30 min antes de que empiece la franja.
+        var weekday = slot.weekday + 1; // ISO: 1 = lunes
+        var minutes = slot.block * 4 * 60 - 30;
+        if (minutes < 0) {
+          minutes += 24 * 60;
+          weekday = weekday == 1 ? 7 : weekday - 1;
+        }
+        list.add({
+          'id': 10 + i,
+          'weekday': weekday,
+          'hour': minutes ~/ 60,
+          'minute': minutes % 60,
+          'title': '⚠️ Se acerca una hora difícil',
+          'text': '${slot.label} suelen ser complicados para ti. Ten un plan: sal, '
+              'habla con alguien o abre el SOS.',
+          'action': 'sos',
+        });
+      }
+    }
+    return blocker.setReminders(jsonEncode(list));
+  }
+
+  // ---------------- Escudo avanzado ----------------
+
+  /// Envía al servicio nativo la configuración y la ventana en la que
+  /// (tras la espera) se permite entrar a los ajustes para desactivar Focus.
+  Future<void> _syncGuard() async {
+    final req = disableRequestedAt;
+    await blocker.setDisableRequest(req);
+    await blocker.setGuardConfig(
+      keywords: customKeywords,
+      apps: {for (final a in blockedApps.values) a.package: a.nightOnly ? 'night' : 'always'},
+      nightStart: nightStart,
+      nightEnd: nightEnd,
+      openFrom: req?.add(disableDelay),
+      openUntil: req?.add(disableDelay + confirmWindow),
+    );
+  }
+
+  Future<void> _saveGuard() async {
+    await _prefs.setStringList(_kKeywords, customKeywords);
+    await _prefs.setString(_kBlockedApps, jsonEncode(blockedApps.map((k, v) => MapEntry(k, v.toJson()))));
+    await _prefs.setInt(_kNightStart, nightStart);
+    await _prefs.setInt(_kNightEnd, nightEnd);
+    await _syncGuard();
+    notifyListeners();
+  }
+
+  /// Devuelve false si la palabra es demasiado corta.
+  Future<bool> addKeyword(String input) async {
+    final k = input.trim().toLowerCase();
+    if (k.length < 3) return false;
+    if (!customKeywords.contains(k)) {
+      customKeywords = [...customKeywords, k]..sort();
+      await _saveGuard();
+    }
+    return true;
+  }
+
+
+  Future<void> setBlockedApp(String package, String label, {required bool nightOnly}) async {
+    blockedApps = {...blockedApps, package: BlockedApp(package: package, label: label, nightOnly: nightOnly)};
+    await _saveGuard();
+  }
+
+  Future<void> removeBlockedApp(String package) async {
+    blockedApps = Map.of(blockedApps)..remove(package);
+    await _saveGuard();
+  }
+
+  Future<void> setNightSchedule(int start, int end) async {
+    nightStart = start;
+    nightEnd = end;
+    await _saveGuard();
+  }
+
+  // ---------------- Dominios personalizados ----------------
+
+  static String? normalizeDomain(String input) {
+    var d = input.trim().toLowerCase();
+    d = d.replaceFirst(RegExp(r'^[a-z]+://'), '');
+    d = d.split('/').first.split('?').first.split(':').first;
+    if (d.startsWith('www.')) d = d.substring(4);
+    if (!RegExp(r'^[a-z0-9-]+(\.[a-z0-9-]+)+$').hasMatch(d)) return null;
+    return d;
+  }
+
+  /// Devuelve false si el texto no es un dominio válido.
+  Future<bool> addCustomDomain(String input) async {
+    final d = normalizeDomain(input);
+    if (d == null) return false;
+    if (!customDomains.contains(d)) {
+      customDomains = [...customDomains, d]..sort();
+      await _syncDomains();
+    }
+    return true;
+  }
+
+  Future<void> removeCustomDomain(String domain) async {
+    customDomains = customDomains.where((d) => d != domain).toList();
+    await _syncDomains();
+  }
+
+  Future<void> _syncDomains() async {
+    await _prefs.setStringList(_kCustom, customDomains);
+    await blocker.setCustomDomains(customDomains);
+    notifyListeners();
+  }
+}

@@ -1,0 +1,325 @@
+package com.focusapp.focus_app
+
+import android.Manifest
+import android.app.Activity
+import android.app.KeyguardManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.hardware.biometrics.BiometricManager
+import android.hardware.biometrics.BiometricPrompt
+import android.net.Uri
+import android.net.VpnService
+import android.os.Build
+import android.os.Bundle
+import android.os.CancellationSignal
+import android.provider.Settings
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+
+class MainActivity : FlutterActivity() {
+
+    companion object {
+        const val EXTRA_ACTION = "focus_action"
+        const val ACTION_SOS = "sos"
+        const val ACTION_BLOCKED_PREFIX = "blocked:"
+    }
+
+    private val channelName = "focus_app/blocker"
+    private val vpnRequestCode = 4242
+    private var pendingStart: MethodChannel.Result? = null
+    private val backupSaveCode = 4243
+    private val backupOpenCode = 4244
+    private var pendingBackup: MethodChannel.Result? = null
+    private var pendingBackupContent: String? = null
+    private var channel: MethodChannel? = null
+
+    /** Acción pendiente al abrir la app desde una notificación (p. ej. abrir el SOS). */
+    private var launchAction: String? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        launchAction = intent?.getStringExtra(EXTRA_ACTION)
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 77)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        intent.getStringExtra(EXTRA_ACTION)?.let {
+            launchAction = it
+            channel?.invokeMethod("launchActionAvailable", null)
+        }
+    }
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        val ch = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
+        channel = ch
+        ch.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "startProtection" -> {
+                    val consent = VpnService.prepare(this)
+                    if (consent != null) {
+                        // Primera vez: Android pide permiso para crear la VPN.
+                        pendingStart = result
+                        startActivityForResult(consent, vpnRequestCode)
+                    } else {
+                        BlockerVpnService.start(this)
+                        result.success(true)
+                    }
+                }
+
+                "stopProtection" -> {
+                    BlockerVpnService.stop(this)
+                    result.success(true)
+                }
+
+                "getStatus" -> {
+                    val prefs = prefs()
+                    result.success(
+                        mapOf(
+                            "active" to BlockerVpnService.isRunning,
+                            "enabled" to prefs.getBoolean(BlockerVpnService.KEY_ENABLED, false),
+                            "blockedCount" to prefs.getLong(BlockerVpnService.KEY_BLOCKED, 0),
+                            "revokedAt" to prefs.getLong(BlockerVpnService.KEY_REVOKED, 0),
+                            "guardEnabled" to GuardAccessibilityService.isEnabled(this),
+                        ),
+                    )
+                }
+
+                "setCustomDomains" -> {
+                    val domains = call.argument<List<String>>("domains") ?: emptyList()
+                    Blocklist.saveCustom(this, domains)
+                    result.success(true)
+                }
+
+                "openVpnSettings" -> {
+                    try {
+                        startActivity(Intent(Settings.ACTION_VPN_SETTINGS))
+                    } catch (_: Exception) {
+                        startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS))
+                    }
+                    result.success(true)
+                }
+
+                "setGuardConfig" -> {
+                    @Suppress("UNCHECKED_CAST")
+                    val apps = (call.argument<Map<String, String>>("apps") ?: emptyMap())
+                    GuardConfig.save(
+                        this,
+                        keywords = call.argument<List<String>>("keywords") ?: emptyList(),
+                        apps = apps,
+                        nightStart = call.argument<Number>("nightStart")?.toInt() ?: (23 * 60),
+                        nightEnd = call.argument<Number>("nightEnd")?.toInt() ?: (6 * 60),
+                        openFrom = call.argument<Number>("openFrom")?.toLong() ?: 0L,
+                        openUntil = call.argument<Number>("openUntil")?.toLong() ?: 0L,
+                    )
+                    result.success(true)
+                }
+
+                "getLaunchableApps" -> {
+                    val pm = packageManager
+                    val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                    val apps = pm.queryIntentActivities(launcher, 0)
+                        .map { it.activityInfo.packageName to it.loadLabel(pm).toString() }
+                        .filter { it.first != packageName }
+                        .distinctBy { it.first }
+                        .sortedBy { it.second.lowercase() }
+                        .map { mapOf("package" to it.first, "label" to it.second) }
+                    result.success(apps)
+                }
+
+                "openAccessibilitySettings" -> {
+                    startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                    result.success(true)
+                }
+
+                "openAppInfo" -> {
+                    startActivity(
+                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")),
+                    )
+                    result.success(true)
+                }
+
+                "setReminders" -> {
+                    Reminders.setAll(this, call.argument<String>("json") ?: "[]")
+                    result.success(true)
+                }
+
+                "getBlockLog" -> result.success(BlockLog.all(this))
+
+                "consumeLaunchAction" -> {
+                    result.success(launchAction)
+                    launchAction = null
+                }
+
+                "updateWidget" -> {
+                    val start = call.argument<Number>("streakStart")?.toLong() ?: 0L
+                    prefs().edit().putLong(StreakWidget.KEY_STREAK_START, start).apply()
+                    StreakWidget.updateAll(this)
+                    result.success(true)
+                }
+
+                "contact" -> result.success(
+                    openContact(
+                        call.argument<String>("type") ?: "",
+                        call.argument<String>("phone") ?: "",
+                        call.argument<String>("message") ?: "",
+                    ),
+                )
+
+                "canAuthenticate" -> result.success(canAuthenticate())
+
+                "authenticate" -> authenticate(call.argument<String>("reason") ?: "Desbloquea Focus", result)
+
+                // Copia de seguridad: el usuario elige dónde guardarla / qué archivo abrir.
+                "saveBackup" -> {
+                    pendingBackup?.success(false)
+                    pendingBackup = result
+                    pendingBackupContent = call.argument<String>("content") ?: ""
+                    val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "application/octet-stream"
+                        putExtra(Intent.EXTRA_TITLE, call.argument<String>("fileName") ?: "focus.focus")
+                    }
+                    startActivityForResult(intent, backupSaveCode)
+                }
+
+                "openBackup" -> {
+                    pendingBackup?.success(null)
+                    pendingBackup = result
+                    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "*/*"
+                    }
+                    startActivityForResult(intent, backupOpenCode)
+                }
+
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    // ---------- Contacto de emergencia ----------
+
+    private fun openContact(type: String, phone: String, message: String): Boolean {
+        val digits = phone.filter { it.isDigit() || it == '+' }
+        if (digits.isEmpty()) return false
+        val intent = when (type) {
+            "call" -> Intent(Intent.ACTION_DIAL, Uri.parse("tel:$digits"))
+            "sms" -> Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:$digits")).putExtra("sms_body", message)
+            "whatsapp" -> Intent(
+                Intent.ACTION_VIEW,
+                Uri.parse("https://wa.me/${digits.removePrefix("+")}?text=${Uri.encode(message)}"),
+            )
+            else -> return false
+        }
+        return try {
+            startActivity(intent)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    // ---------- Bloqueo con huella / PIN ----------
+
+    private fun canAuthenticate(): Boolean {
+        if (Build.VERSION.SDK_INT < 29) return false
+        if (Build.VERSION.SDK_INT >= 30) {
+            try {
+                val bm = getSystemService(BiometricManager::class.java)
+                if (bm != null && bm.canAuthenticate(
+                        BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL,
+                    ) == BiometricManager.BIOMETRIC_SUCCESS
+                ) {
+                    return true
+                }
+            } catch (_: Exception) {
+                // seguimos con la comprobación del bloqueo de pantalla
+            }
+        }
+        // Con huella, PIN, patrón o contraseña configurados, el dispositivo es "seguro".
+        return (getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isDeviceSecure
+    }
+
+    private fun authenticate(subtitle: String, result: MethodChannel.Result) {
+        if (Build.VERSION.SDK_INT < 29) {
+            result.success(false)
+            return
+        }
+        val builder = BiometricPrompt.Builder(this)
+            .setTitle("Focus")
+            .setSubtitle(subtitle)
+        if (Build.VERSION.SDK_INT >= 30) {
+            builder.setAllowedAuthenticators(
+                BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL,
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            builder.setDeviceCredentialAllowed(true)
+        }
+        var replied = false
+        try {
+            builder.build().authenticate(
+                CancellationSignal(),
+                mainExecutor,
+                object : BiometricPrompt.AuthenticationCallback() {
+                    override fun onAuthenticationSucceeded(r: BiometricPrompt.AuthenticationResult?) {
+                        if (!replied) {
+                            replied = true
+                            result.success(true)
+                        }
+                    }
+
+                    override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) {
+                        if (!replied) {
+                            replied = true
+                            result.success(false)
+                        }
+                    }
+                },
+            )
+        } catch (_: Exception) {
+            if (!replied) {
+                replied = true
+                result.success(false)
+            }
+        }
+    }
+
+    private fun prefs() = getSharedPreferences(BlockerVpnService.PREFS, Context.MODE_PRIVATE)
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == vpnRequestCode) {
+            val granted = resultCode == Activity.RESULT_OK
+            if (granted) BlockerVpnService.start(this)
+            pendingStart?.success(granted)
+            pendingStart = null
+        }
+        if (requestCode == backupSaveCode || requestCode == backupOpenCode) {
+            val result = pendingBackup ?: return
+            pendingBackup = null
+            val uri = if (resultCode == Activity.RESULT_OK) data?.data else null
+            if (requestCode == backupSaveCode) {
+                val content = pendingBackupContent
+                pendingBackupContent = null
+                // "cancelled" si no eligió lugar; true/false según se pudo escribir.
+                if (uri == null || content == null) result.success("cancelled")
+                else result.success(Backup.write(this, uri, content))
+            } else {
+                // null si canceló; "" si el archivo no es una copia válida.
+                if (uri == null) result.success(null)
+                else result.success(Backup.read(this, uri) ?: "")
+            }
+        }
+    }
+}

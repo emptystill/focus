@@ -1,0 +1,40 @@
+name: focus_app
+description: "Focus — bloqueador de contenido explícito con racha y motivación."
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.5.0
+
+dependencies:
+  file_selector: ^1.1.0
+  flutter:
+    sdk: flutter
+  flutter_inappwebview: 6.2.0-beta.3
+  flutter_local_notifications_windows: ^4.1.0
+  local_auth: ^3.0.4
+  pointycastle: ^4.0.0
+  shared_preferences: ^2.3.2
+  timezone: ^0.11.2
+  tray_manager: ^0.9.2
+  window_manager: ^0.7.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    # App Mi Rutina integrada (pestaña Cuerpo). Se actualiza con: python tool/sync_rutina.py
+    - assets/rutina/
+    - assets/rutina/css/
+    - assets/rutina/js/
+    - assets/rutina/img/ex/
+    - assets/rutina/vendor/
+    - assets/rutina/icons/
+    # Focus Guard para Windows (instalador y guardián del sistema).
+    - assets/windows/
+    # Icono de la bandeja del sistema (Windows).
+    - assets/icons/

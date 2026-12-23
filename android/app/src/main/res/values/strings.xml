@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_description">Tu racha de días limpios y el estado de la protección</string>
+    <string name="guard_description">Escudo avanzado de Focus: detecta búsquedas explícitas en cualquier app, bloquea las apps que elijas y evita que se desactive Focus sin la espera de 45 minutos. Lo que escribes no se guarda ni se envía a ningún sitio.</string>
+</resources>

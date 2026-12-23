@@ -1,0 +1,94 @@
+# Desarrollo
+
+## Requisitos
+
+- [Flutter](https://docs.flutter.dev/get-started/install) (estable) y Android Studio (SDK de Android, `flutter doctor --android-licenses`).
+- Windows: **Modo de desarrollador** activado, **NuGet** en el PATH, **Visual Studio Build Tools** con "Desarrollo para el escritorio con C++" y el componente **ATL**, e [Inno Setup](https://jrsoftware.org/isinfo.php) para el instalador.
+
+```bash
+flutter pub get
+flutter test
+flutter run            # teléfono con depuración USB o emulador
+flutter run -d windows
+```
+
+## Publicar una versión
+
+1. Sube la versión en `pubspec.yaml` (`version: X.Y.Z+N`; `N` debe crecer siempre, Android lo exige para actualizar).
+2. Ejecuta:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File tool\release.ps1
+   ```
+   Compila el APK firmado y el instalador de Windows, y crea la release `vX.Y.Z` en GitHub con ambos archivos (requiere `gh` con sesión iniciada).
+
+### Firma de Android
+
+Las versiones publicadas se firman con la llave de `android/key.properties` (no está en git). Sin ese archivo, `flutter build apk --release` firma con la llave de pruebas: sirve para probar, pero **no se instala encima** de las versiones publicadas.
+
+Formato de `android/key.properties`:
+
+```
+storePassword=...
+keyPassword=...
+keyAlias=focus
+storeFile=C:/ruta/a/focus-release.jks
+```
+
+## Windows: Focus Guard (detalles)
+
+Al pulsar **Activar protección**, Windows pide permiso de administrador una vez y se instala *Focus Guard*: una tarea del sistema (`\Focus\Focus Guard`, cuenta SYSTEM) que se ejecuta al arrancar y cada minuto (`assets/windows/guard.ps1`, copiado a `C:\ProgramData\FocusApp`). Mientras la protección está activa mantiene:
+
+| Capa | Qué hace |
+|---|---|
+| DNS | CleanBrowsing Adult + Cloudflare Family (IPv4 e IPv6) en todos los adaptadores conectados; guarda los DNS anteriores para devolverlos al desactivar. |
+| Navegadores | Políticas de Chrome, Edge y Brave: sin "DNS seguro", SafeSearch de Google (y Bing en Edge), YouTube restringido; Brave sin ventanas Tor; Firefox sin DoH. El modo incógnito **se permite** (decisión del usuario). |
+| hosts | Servidores DoH y tus dominios bloqueados, en un bloque marcado `# >>> Focus`. |
+| Firewall | Bloquea DNS públicos sin filtro (Google, Cloudflare 1.1.1.1, Quad9, OpenDNS, AdGuard, NextDNS…) y DNS sobre TLS/QUIC (puerto 853). |
+| Apps bloqueadas | Protección › Bloqueo de apps: programas o juegos siempre o solo de noche. Mientras hay alguno activo, el guardián vigila ~50 s de cada minuto y los cierra en ~3 s con un aviso (`msg.exe`). Nunca cierra Explorer, Focus ni procesos del sistema. |
+
+**Espera de 45 min:** la app (sin privilegios) solo puede escribir `C:\ProgramData\FocusApp\user\settings.json`. El guardián mide la espera con su propio reloj (`state.json`, solo SYSTEM/Administradores), así que editar fechas a mano no la acorta. Al confirmar, la quita en ≤1 min. Con la protección apagada aparece *Quitar Focus Guard del sistema*.
+
+**Bandeja del sistema:** Focus vive junto al reloj. Clic en el icono: la ventana se despliega abajo a la derecha (en la pantalla del cursor) y se esconde al hacer clic fuera; clic derecho: Abrir, SOS, Salir. Cerrar la ventana solo la esconde. Arranca con Windows con `--tray` (Ajustes › Windows › Iniciar con Windows; clave `HKCU\...\Run\Focus`). Una sola instancia: abrir Focus otra vez muestra la ventana existente.
+
+**También en Windows:** recordatorios con notificaciones del sistema (se programan los próximos 14 días al abrir Focus), bloqueo de la app con Windows Hello y contacto por WhatsApp. Si hay una versión nueva del guardián, Protección muestra *Actualizar Focus Guard*.
+
+**Compilar:** requiere Modo de desarrollador, NuGet en el PATH (`C:\src\nuget`) y el componente ATL de Visual Studio Build Tools.
+
+**Instalador:** `powershell -ExecutionPolicy Bypass -File tool\build_windows_installer.ps1` genera `dist\Focus-Setup-<versión>.exe` (Inno Setup, `installer\focus.iss`). Instala en Archivos de programa (requiere administrador), crea el acceso en el menú Inicio y, al desinstalar, quita Focus Guard y el inicio automático. **Con la protección activa la desinstalación se niega** (si no, sería una forma de saltarse la espera). El instalador no está firmado: SmartScreen mostrará "Windows protegió tu PC" › *Más información* › *Ejecutar de todas formas*.
+
+**Limitación:** eres administrador de tu PC; alguien decidido puede borrar la tarea. Si eso pasa, Focus muestra "Focus Guard dejó de funcionar". No hay detección de palabras (escudo de accesibilidad) en Windows.
+
+**Probar el guardián sin tocar la red:** `. .\assets\windows\guard.ps1 -LibraryOnly` carga las funciones; `Invoke-Guard` acepta una hora simulada.
+
+## Mi Rutina (pestaña Cuerpo)
+
+Mi Rutina sigue siendo su propio proyecto (`../Mi Rutina Project`). Focus guarda una copia en
+`assets/rutina/`, recoloreada con los tonos de Focus. Cuando mejores Mi Rutina, actualiza la copia con:
+
+```bash
+python tool/sync_rutina.py
+```
+
+Se muestra con un navegador interno desde `https://appassets.androidplatform.net/…` (sin internet).
+Focus no modifica su código: escucha cada vez que guarda sus datos (`localStorage`) para leer
+entrenamientos, agua y proteína.
+
+**Pasar tus datos actuales**: en la Mi Rutina que tienes instalada desde Chrome → Progreso →
+*💾 Guardar copia* (guárdala en Drive o en el teléfono); luego en Focus → Cuerpo → Progreso → *📂 Restaurar copia*.
+
+## Estructura
+
+```
+lib/
+  main.dart                  arranque
+  state/app_state.dart       racha, recaídas, espera obligatoria, dominios
+  services/blocker_service.dart  puente Flutter ⇄ nativo
+  screens/                   inicio, SOS, protección, progreso
+  data/quotes.dart           frases y acciones anti-impulso
+android/app/src/main/kotlin/com/focusapp/focus_app/
+  BlockerVpnService.kt       VPN DNS local
+  DnsPacket.kt               lectura/escritura de paquetes DNS
+  Blocklist.kt               lista local + anti-DoH
+  BootReceiver.kt            reactivación al reiniciar
+  MainActivity.kt            canal de métodos con Flutter
+```
