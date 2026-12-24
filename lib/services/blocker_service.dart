@@ -182,6 +182,12 @@ class BlockerService {
     return ok ?? false;
   }
 
+  /// La sesión terminó por tiempo: aviso al momento, con alarma si está activada.
+  Future<void> focusCompleted({required bool alarm}) async {
+    if (isWindows) return _notifier.showFocusDone(alarm: alarm);
+    await _safe(() => _channel.invokeMethod<bool>('focusCompleted', {'alarm': alarm}));
+  }
+
   Future<void> setFocusNotices(List<FocusNotice> notices) async {
     if (isWindows) await _notifier.setFocusNotices(notices);
   }

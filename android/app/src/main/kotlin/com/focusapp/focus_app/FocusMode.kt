@@ -302,6 +302,25 @@ object FocusMode {
         }
     }
 
+    /**
+     * La app cerró la sesión al llegar la hora (está abierta). Si la alarma de
+     * aquí ya la cerró antes, no se repite el aviso.
+     */
+    fun complete(c: Context, alarm: Boolean) {
+        ensureLoaded(c)
+        val last = prefs(c).getString(KEY_LAST, Kind.NONE.name)
+        if (session == null && last != Kind.ACTIVE.name && last != Kind.BREAK.name) return
+        prefs(c).edit().remove(KEY_SESSION).putString(KEY_LAST, Kind.DONE.name).apply()
+        session = null
+        val nm = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.cancel(NOTIF_ID)
+        if (alarm) {
+            postAlarm(c, nm)
+        } else {
+            post(c, nm, DONE_ID, "✅ Terminaste tu sesión de concentración", "Buen trabajo. Las apps y sitios vuelven a estar disponibles.", alert = true, ongoing = false)
+        }
+    }
+
     fun stopAlarm(c: Context) {
         (c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(DONE_ID)
     }

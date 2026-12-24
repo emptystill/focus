@@ -9,6 +9,9 @@ import '../data/focus_presets.dart';
 import '../services/blocker_service.dart';
 import '../services/desktop_shell.dart';
 
+const kFocusDoneTitle = '🎉 ¡Sesión completada!';
+const kFocusDoneBody = 'Buen trabajo. Tómate un respiro: te lo ganaste.';
+
 /// Tiempo fijo, Pomodoro (bloques de 25 min con descansos) o sin límite.
 enum FocusMode { timer, pomodoro, open }
 
@@ -581,6 +584,9 @@ class FocusController extends ChangeNotifier {
       await _prefs.setString(_kHistory, jsonEncode(history));
     }
     lastResult = (minutes: minutes, completed: completed);
+    // Se avisa antes de borrar la sesión: si no, al borrarla se cancelaba el
+    // aviso programado (Windows) o el teléfono ya no tenía sesión que cerrar.
+    if (completed) await _blocker.focusCompleted(alarm: alarmOnEnd);
     session = null;
     _timer?.cancel();
     _timer = null;
@@ -679,7 +685,10 @@ class FocusController extends ChangeNotifier {
           if (p.end == null) continue;
           final last = i == s.phases.length - 1;
           if (p.work && last) {
-            list.add(FocusNotice(p.end!, '🎉 ¡Sesión completada!', 'Buen trabajo. Tómate un respiro: te lo ganaste.',
+            // Respaldo por si Focus no está abierto: unos segundos después del fin.
+            // Con Focus abierto, la sesión se cierra antes, este se cancela y el
+            // aviso sale al momento (focusCompleted).
+            list.add(FocusNotice(p.end!.add(const Duration(seconds: 5)), kFocusDoneTitle, kFocusDoneBody,
                 alarm: alarmOnEnd));
           } else if (p.work) {
             final next = s.phases[i + 1];

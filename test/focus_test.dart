@@ -3,6 +3,18 @@ import 'package:focus_app/services/blocker_service.dart';
 import 'package:focus_app/state/focus_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+/// Registra los avisos en vez de mostrarlos.
+class _RecordingBlocker extends BlockerService {
+  final completed = <bool>[];
+  List<FocusNotice> notices = [];
+
+  @override
+  Future<void> focusCompleted({required bool alarm}) async => completed.add(alarm);
+
+  @override
+  Future<void> setFocusNotices(List<FocusNotice> list) async => notices = list;
+}
+
 void main() {
   late FocusController focus;
 
@@ -73,6 +85,30 @@ void main() {
     expect(focus.nativePayload()!['alarm'], isTrue);
     await focus.setAlarmOnEnd(false);
     expect(focus.nativePayload()!['alarm'], isFalse);
+  });
+
+  test('al acabarse el tiempo la alarma sale al momento (no depende del aviso programado)', () async {
+    final blocker = _RecordingBlocker();
+    final f = FocusController(await SharedPreferences.getInstance(), blocker);
+    addTearDown(f.dispose);
+    await f.start(mode: FocusMode.timer, minutes: 10);
+    final done = blocker.notices.singleWhere((n) => n.alarm);
+    expect(done.at.isAfter(f.session!.phases.single.end!), isTrue, reason: 'respaldo unos segundos después');
+
+    f.session!.phases.single.end = DateTime.now().subtract(const Duration(seconds: 1));
+    await Future<void>.delayed(const Duration(milliseconds: 1300));
+    expect(f.active, isFalse);
+    expect(blocker.completed, [true]);
+    expect(f.lastResult?.completed, isTrue);
+  });
+
+  test('terminar a mano no hace sonar la alarma', () async {
+    final blocker = _RecordingBlocker();
+    final f = FocusController(await SharedPreferences.getInstance(), blocker);
+    addTearDown(f.dispose);
+    await f.start(mode: FocusMode.timer, minutes: 10);
+    expect(await f.stop(), isTrue);
+    expect(blocker.completed, isEmpty);
   });
 
   test('Android: sin límite y sin el grupo de juegos', () async {

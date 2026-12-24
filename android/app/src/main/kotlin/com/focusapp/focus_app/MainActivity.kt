@@ -179,6 +179,11 @@ class MainActivity : FlutterActivity() {
                     result.success(true)
                 }
 
+                "focusCompleted" -> {
+                    FocusMode.complete(this, call.argument<Boolean>("alarm") ?: true)
+                    result.success(true)
+                }
+
                 "setFocusSession" -> {
                     FocusMode.save(this, call.argument<String>("json"))
                     result.success(true)

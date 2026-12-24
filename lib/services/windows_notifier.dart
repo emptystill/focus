@@ -73,6 +73,20 @@ class WindowsNotifier {
     actions: const [WindowsAction(content: 'Detener', arguments: 'focus')],
   );
 
+  /// Fin de la sesión, al momento (la app la cierra al llegar la hora).
+  Future<void> showFocusDone({required bool alarm}) async {
+    if (!await _init()) return;
+    try {
+      await _plugin.show(
+        id: 9599,
+        title: '🎉 ¡Sesión completada!',
+        body: 'Buen trabajo. Tómate un respiro: te lo ganaste.',
+        payload: 'focus',
+        notificationDetails: alarm ? _alarm : null,
+      );
+    } catch (_) {}
+  }
+
   String _remindersJson = '[]';
   DateTime? _openFrom;
   List<String> _notice = const [];
