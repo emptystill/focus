@@ -15,6 +15,7 @@ class BootReceiver : BroadcastReceiver() {
         Reminders.scheduleAll(context)
         DisableNotice.refresh(context)
         UpdateCheck.schedule(context)
+        FocusMode.refresh(context)
 
         val enabled = context
             .getSharedPreferences(BlockerVpnService.PREFS, Context.MODE_PRIVATE)

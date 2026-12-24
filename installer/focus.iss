@@ -4,7 +4,7 @@
 ; Resultado: dist\Focus-Setup-<versión>.exe
 
 #define AppName "Focus"
-#define AppVersion "0.7.1"
+#define AppVersion "0.8.0"
 #define AppExe "focus_app.exe"
 #define BuildDir "..\build\windows\x64\runner\Release"
 

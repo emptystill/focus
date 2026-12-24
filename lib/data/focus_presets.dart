@@ -1,4 +1,4 @@
-/// Grupos de distracciones que el modo concentración puede bloquear (Windows).
+/// Grupos de distracciones que el modo concentración puede bloquear (Windows y Android).
 class FocusGroup {
   const FocusGroup({
     required this.id,
@@ -10,7 +10,15 @@ class FocusGroup {
     this.apps = const {},
     this.paths = const [],
     this.pathExceptions = const [],
+    this.packages = const [],
+    this.games = false,
   });
+
+  /// Android: apps que se bloquean (nombre del paquete).
+  final List<String> packages;
+
+  /// Android: bloquear también todas las apps que el teléfono marca como juego.
+  final bool games;
 
   /// Carpetas cuyos programas se cierran (p. ej. los juegos de Steam).
   final List<String> paths;
@@ -43,6 +51,11 @@ const List<FocusGroup> kFocusGroups = [
       'instagram.com', 'tiktok.com', 'facebook.com', 'x.com', 'twitter.com', 'reddit.com',
       'threads.net', 'pinterest.com', 'snapchat.com', 'tumblr.com', 'bsky.app',
     ],
+    packages: [
+      'com.instagram.android', 'com.instagram.barcelona', 'com.zhiliaoapp.musically', 'com.ss.android.ugc.trill',
+      'com.facebook.katana', 'com.facebook.lite', 'com.twitter.android', 'com.reddit.frontpage',
+      'com.pinterest', 'com.snapchat.android', 'com.tumblr', 'xyz.blueskyweb.app',
+    ],
   ),
   FocusGroup(
     id: 'video',
@@ -55,12 +68,18 @@ const List<FocusGroup> kFocusGroups = [
       'pluto.tv', 'starplus.com',
     ],
     allow: ['music.youtube.com'],
+    // YouTube Music (com.google.android.apps.youtube.music) no está: sigue permitido.
+    packages: [
+      'com.google.android.youtube', 'com.netflix.mediaclient', 'com.disney.disneyplus',
+      'com.amazon.avod.thirdpartyclient', 'com.wbd.stream', 'com.hbo.hbonow', 'com.crunchyroll.crunchyroid',
+      'tv.twitch.android.app', 'com.kick.mobile', 'com.cbs.app', 'com.univision.prendetv', 'tv.pluto.android',
+    ],
   ),
   FocusGroup(
     id: 'games',
     emoji: '🎮',
     title: 'Juegos y chats',
-    subtitle: 'Tus juegos de Steam, Epic, Riot, Xbox… y Discord, WhatsApp, Telegram (Wallpaper Engine sigue)',
+    subtitle: 'Tus juegos (en el PC: Steam, Epic, Riot, Xbox…; Wallpaper Engine sigue) y Discord, WhatsApp, Telegram',
     domains: [
       'discord.com', 'web.whatsapp.com', 'web.telegram.org', 'store.steampowered.com',
       'steamcommunity.com', 'epicgames.com', 'roblox.com', 'poki.com', 'friv.com',
@@ -97,6 +116,8 @@ const List<FocusGroup> kFocusGroups = [
       r'\steamapps\common\steamworks shared\',
       r'\epic games\launcher\',
     ],
+    packages: ['com.discord', 'com.whatsapp', 'com.whatsapp.w4b', 'org.telegram.messenger', 'com.roblox.client', 'com.chess'],
+    games: true,
   ),
   FocusGroup(
     id: 'news',
@@ -108,6 +129,10 @@ const List<FocusGroup> kFocusGroups = [
       'amazon.com', 'amazon.com.mx', 'amazon.es', 'temu.com', 'aliexpress.com', 'shein.com', 'ebay.com', 'falabella.com',
       'cnn.com', 'bbc.com', 'infobae.com', 'eltiempo.com', 'elespectador.com', 'semana.com',
       'elpais.com', 'nytimes.com', 'news.google.com',
+    ],
+    packages: [
+      'com.mercadolibre', 'com.amazon.mShop.android.shopping', 'com.einnovation.temu', 'com.alibaba.aliexpresshd',
+      'com.zzkko', 'com.ebay.mobile', 'com.google.android.apps.magazines',
     ],
   ),
 ];

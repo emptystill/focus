@@ -6,6 +6,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.os.Build
+import android.widget.Toast
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -76,6 +77,9 @@ class GuardAccessibilityService : AccessibilityService() {
         event ?: return
         val pkg = event.packageName?.toString() ?: return
         if (pkg == packageName) return
+
+        // Modo concentración: funciona aunque la protección esté apagada.
+        if (FocusMode.isBlocking(this) && checkFocus(pkg, event.eventType)) return
 
         val prefs = getSharedPreferences(BlockerVpnService.PREFS, Context.MODE_PRIVATE)
         if (!prefs.getBoolean(BlockerVpnService.KEY_ENABLED, false)) return // protección apagada voluntariamente
@@ -148,6 +152,50 @@ class GuardAccessibilityService : AccessibilityService() {
                 .setAutoCancel(true)
                 .build(),
         )
+    }
+
+    private var lastFocusScan = 0L
+
+    /** Saca de las apps, juegos y sitios de la sesión de concentración. */
+    private fun checkFocus(pkg: String, type: Int): Boolean {
+        if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && FocusMode.blocksPackage(this, pkg)) {
+            focusBlock(appLabel(pkg))
+            return true
+        }
+        val urlIds = BROWSER_URL_BARS[pkg] ?: return false
+        if (type != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && type != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) return false
+        val now = SystemClock.elapsedRealtime()
+        if (type == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED && now - lastFocusScan < 400) return false
+        lastFocusScan = now
+        val root = rootInActiveWindow ?: return false
+        for (id in urlIds) {
+            val nodes = try {
+                root.findAccessibilityNodeInfosByViewId(id)
+            } catch (_: Exception) {
+                emptyList()
+            }
+            for (node in nodes) {
+                if (node.isFocused) continue // está escribiendo: se revisa al abrir la página
+                val text = node.text?.toString() ?: continue
+                if (FocusMode.blocksUrl(this, text)) {
+                    focusBlock(text.substringAfter("://").substringBefore('/'))
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    /** Sale al inicio con un aviso corto. No abre el SOS: no es un impulso, es una distracción. */
+    private fun focusBlock(what: String) {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastBlock < 1500) return
+        lastBlock = now
+        performGlobalAction(GLOBAL_ACTION_HOME)
+        val until = FocusMode.untilText()
+        val msg = if (until != null) "🎯 Estás concentrándote: $what vuelve a las $until."
+        else "🎯 Estás concentrándote: $what está bloqueado hasta que termines la sesión."
+        Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
     }
 
     private fun checkBlockedApp(pkg: String): Boolean {

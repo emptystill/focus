@@ -59,6 +59,7 @@ Para llevar tu racha del teléfono al PC (o al revés): **Ajustes › Copia de s
 | **Progreso** | Estadísticas, hitos e historial de recaídas con sus detonantes. Las recaídas se registran sin culpa. |
 | **Resumen semanal** | Los domingos a las 19:00: tu racha, los 7 días de la semana, tentaciones superadas, recaídas, compromisos y revisiones, ánimo medio, entrenos o tiempo de concentración, comparados con la semana anterior, y tu detonante de la semana. También en Progreso. |
 | **Aviso de versión nueva** | Notificación cuando sale una versión nueva (Android revisa cada ~12 h aunque la app esté cerrada; Windows, desde la bandeja). Una sola vez por versión; se apaga con *Buscar actualizaciones automáticamente*. |
+| **Modo concentración** (pestaña Enfoque) | Igual que en Windows: tiempo fijo, Pomodoro o sin límite, sesiones estrictas y pausa para emergencias. Bloquea las apps de cada grupo y **cualquier app que el teléfono marque como juego** (escudo de accesibilidad) y los sitios (VPN de la protección; en los navegadores conocidos, también sin ella). Sigue aunque cierres Focus: una notificación muestra la cuenta atrás y pasa sola a los descansos. YouTube Music sigue permitido. |
 
 ### Windows
 

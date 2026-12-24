@@ -51,7 +51,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       DesktopShell.instance.onOpenFocus = () {
         if (!mounted) return;
         Navigator.of(context).popUntil((r) => r.isFirst);
-        setState(() => _index = 3);
+        setState(() => _index = _focusIndex);
       };
       // Sesión en curso al abrir Focus (p. ej. tras reiniciar): vuelve el temporizador flotante.
       if (state.focus.active && state.focus.miniOnStart) {
@@ -127,7 +127,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     }
     if (action == 'focus') {
       Navigator.of(context).popUntil((r) => r.isFirst);
-      if (state.blocker.isWindows) setState(() => _index = 3);
+      if (_withFocus) setState(() => _index = _focusIndex);
       return;
     }
     if (action == 'protection' || action == 'cancel_disable') {
@@ -177,6 +177,11 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     }
   }
 
+  bool get _withFocus => state.blocker.isWindows || state.blocker.isSupported;
+
+  /// Pestaña de Enfoque: después de Cuerpo en el teléfono.
+  int get _focusIndex => state.blocker.isSupported ? 4 : 3;
+
   void _goToBody() {
     if (mounted) setState(() => _index = 3);
   }
@@ -201,9 +206,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       listenable: state,
       builder: (context, _) {
         final showBadge = state.status.isSupported && !state.status.isActive;
-        // Cuerpo (Mi Rutina) solo en el teléfono; Concentración solo en Windows.
+        // Cuerpo (Mi Rutina) solo en el teléfono; Enfoque en los dos.
         final withBody = state.blocker.isSupported;
-        final withFocus = state.blocker.isWindows;
+        final withFocus = _withFocus;
         final index = (withBody || withFocus) ? _index : _index.clamp(0, 2);
         return PopScope(
           canPop: _index == 0,

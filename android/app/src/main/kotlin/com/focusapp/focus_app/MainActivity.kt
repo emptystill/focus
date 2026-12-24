@@ -179,6 +179,11 @@ class MainActivity : FlutterActivity() {
                     result.success(true)
                 }
 
+                "setFocusSession" -> {
+                    FocusMode.save(this, call.argument<String>("json"))
+                    result.success(true)
+                }
+
                 "setUpdateCheck" -> {
                     UpdateCheck.setEnabled(this, call.argument<Boolean>("enabled") ?: true)
                     result.success(true)

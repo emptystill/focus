@@ -174,9 +174,13 @@ class BlockerVpnService : VpnService() {
 
     private fun handleQuery(query: DnsPacket.Query, output: FileOutputStream) {
         val domain = query.domain
-        val reason = domain?.let { Blocklist.check(it) }
+        // Modo concentración: el sitio "no existe" mientras dura la sesión (no cuenta como bloqueo).
+        val focus = domain != null && FocusMode.blocksDomain(this, domain)
+        val reason = if (focus) null else domain?.let { Blocklist.check(it) }
         val response: ByteArray = (
-            if (reason != null) {
+            if (focus) {
+                DnsPacket.buildNxDomain(query.payload)
+            } else if (reason != null) {
                 if (reason != Blocklist.Reason.BYPASS) onContentBlocked()
                 DnsPacket.buildNxDomain(query.payload)
             } else {

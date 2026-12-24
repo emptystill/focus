@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io' show File, Platform, Process, exit;
 
 import 'package:file_selector/file_selector.dart';
@@ -168,12 +169,17 @@ class BlockerService {
   }
 
   /// Windows: el guardián mide la espera desde que ve la petición.
-  // ---------- Modo concentración (Windows) ----------
+  // ---------- Modo concentración ----------
 
-  /// Devuelve false si no se pudo pasar la sesión al guardián.
+  /// Devuelve false si no se pudo pasar la sesión al guardián (Windows) o a
+  /// FocusMode.kt (Android).
   Future<bool> setFocusSession(Map<String, dynamic>? session) async {
-    if (!isWindows) return true;
-    return _win.setFocusSession(session);
+    if (isWindows) return _win.setFocusSession(session);
+    if (!isSupported) return true;
+    final ok = await _safe(
+      () => _channel.invokeMethod<bool>('setFocusSession', {'json': session == null ? null : jsonEncode(session)}),
+    );
+    return ok ?? false;
   }
 
   Future<void> setFocusNotices(List<FocusNotice> notices) async {

@@ -92,6 +92,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".FocusModeReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".StreakWidget"
             android:exported="false">
             <intent-filter>

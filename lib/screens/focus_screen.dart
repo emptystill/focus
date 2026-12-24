@@ -52,8 +52,14 @@ class _FocusScreenState extends State<FocusScreen> {
     if (mounted) setState(() => _guard = s);
   }
 
-  bool get _guardReady =>
-      _guard != null && _guard!.installed && _guard!.fresh && _guard!.version >= 5 && _guard!.writable;
+  bool get _android => widget.state.blocker.isSupported;
+
+  /// Windows: Focus Guard al día. Android: el escudo de accesibilidad activado
+  /// (bloquea las apps; los sitios los bloquea la VPN de la protección).
+  bool get _guardReady => _android
+      ? widget.state.status.guardEnabled
+      : _guard != null && _guard!.installed && _guard!.fresh && _guard!.version >= 5 && _guard!.writable;
+
 
   Future<void> _installGuard() async {
     setState(() => _installing = true);
@@ -65,7 +71,8 @@ class _FocusScreenState extends State<FocusScreen> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: focus,
+      // En Android el estado del escudo llega con el de la protección (AppState).
+      listenable: Listenable.merge([focus, widget.state]),
       builder: (context, _) => SafeArea(
         child: ListView(
           key: ValueKey(focus.active), // al empezar o terminar, vuelve arriba
@@ -78,7 +85,44 @@ class _FocusScreenState extends State<FocusScreen> {
 
   // ---------------------------------------------------------------- guardián
 
+  Widget? _androidCard(ThemeData theme) {
+    final s = widget.state.status;
+    if (!s.guardEnabled) {
+      return Card(
+        color: theme.colorScheme.errorContainer,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Para bloquear apps y juegos durante la sesión, activa el escudo avanzado de Focus '
+                  '(Ajustes › Accesibilidad). Es el mismo de la protección.'),
+              const SizedBox(height: 12),
+              FilledButton.icon(
+                icon: const Icon(Icons.accessibility_new),
+                label: const Text('Activar el escudo'),
+                onPressed: () => widget.state.blocker.openAccessibilitySettings(),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    if (!s.isActive) {
+      return Card(
+        child: ListTile(
+          leading: const Icon(Icons.info_outline),
+          title: const Text('La protección está apagada'),
+          subtitle: const Text('Las apps se bloquearán, pero los sitios en el navegador solo se frenan en Chrome, '
+              'Brave, Edge, Firefox y otros navegadores conocidos. Con la protección activa se bloquean en todo el teléfono.'),
+        ),
+      );
+    }
+    return null;
+  }
+
   Widget? _guardCard(ThemeData theme) {
+    if (_android) return _androidCard(theme);
     final g = _guard;
     if (g == null || _guardReady) return null;
     final String text;
@@ -334,7 +378,7 @@ class _FocusScreenState extends State<FocusScreen> {
   String _customSummary() {
     final d = focus.customDomains.length;
     final a = focus.customApps.length;
-    if (d == 0 && a == 0) return 'Añade otros sitios o programas que te distraen.';
+    if (d == 0 && a == 0) return 'Añade otros sitios o apps que te distraen.';
     return '$d ${d == 1 ? 'sitio' : 'sitios'} · $a ${a == 1 ? 'app' : 'apps'}';
   }
 
@@ -430,7 +474,13 @@ class _FocusScreenState extends State<FocusScreen> {
       else if (onBreak)
         Text('Levántate, estírate, toma agua. Los bloqueos vuelven al terminar el descanso.',
             textAlign: TextAlign.center, style: theme.textTheme.bodyLarge)
-      else if (focus.guardWriteFailed || (_guard != null && !_guardReady))
+      else if (_android && !widget.state.status.guardEnabled)
+        Text(
+          '⚠️ El escudo avanzado está apagado: las apps no se están bloqueando. Actívalo en Ajustes › Accesibilidad.',
+          textAlign: TextAlign.center,
+          style: theme.textTheme.bodyLarge?.copyWith(color: theme.colorScheme.error),
+        )
+      else if (!_android && (focus.guardWriteFailed || (_guard != null && !_guardReady)))
         Text(
           '⚠️ Focus Guard no está recibiendo la sesión: no se está bloqueando nada. '
           'Abre Protección › Actualizar Focus Guard.',
@@ -439,10 +489,13 @@ class _FocusScreenState extends State<FocusScreen> {
         )
       else
         Text(
-          applied
-              ? 'Bloqueando ${s.domains.length} sitios, ${s.apps.length} apps'
-                  '${s.paths.isEmpty ? '' : ' y tus juegos'}.'
-              : 'Aplicando los bloqueos…',
+          _android
+              ? 'Bloqueando ${s.domains.length} sitios, ${s.packages.length} apps'
+                  '${s.games ? ' y tus juegos' : ''}. Sigue aunque cierres Focus.'
+              : applied
+                  ? 'Bloqueando ${s.domains.length} sitios, ${s.apps.length} apps'
+                      '${s.paths.isEmpty ? '' : ' y tus juegos'}.'
+                  : 'Aplicando los bloqueos…',
           textAlign: TextAlign.center,
           style: theme.textTheme.bodyLarge,
         ),

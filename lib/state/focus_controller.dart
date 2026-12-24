@@ -42,6 +42,8 @@ class FocusSession {
     required this.startedAt,
     this.paths = const [],
     this.pathExceptions = const [],
+    this.packages = const [],
+    this.games = false,
     this.pausedAt,
     this.pausedUntil,
     this.plannedPause = Duration.zero,
@@ -58,6 +60,10 @@ class FocusSession {
   final List<String> apps;
   final List<String> paths;
   final List<String> pathExceptions;
+
+  /// Android: apps bloqueadas (paquetes) y si se bloquean todos los juegos.
+  final List<String> packages;
+  final bool games;
   final DateTime startedAt;
 
   DateTime? pausedAt;
@@ -82,6 +88,8 @@ class FocusSession {
         'apps': apps,
         'paths': paths,
         'pathExceptions': pathExceptions,
+        'packages': packages,
+        'games': games,
         'startedAt': startedAt.toIso8601String(),
         'pausedAt': pausedAt?.toIso8601String(),
         'pausedUntil': pausedUntil?.toIso8601String(),
@@ -103,6 +111,8 @@ class FocusSession {
       apps: l('apps'),
       paths: l('paths'),
       pathExceptions: l('pathExceptions'),
+      packages: l('packages'),
+      games: j['games'] as bool? ?? false,
       startedAt: d('startedAt') ?? DateTime.now(),
       pausedAt: d('pausedAt'),
       pausedUntil: d('pausedUntil'),
@@ -113,8 +123,9 @@ class FocusSession {
   }
 }
 
-/// Modo concentración (Windows): durante la sesión, Focus Guard bloquea los
-/// sitios y cierra las apps elegidas. Ver Get-FocusSession en guard.ps1.
+/// Modo concentración. Windows: Focus Guard bloquea los sitios y cierra las apps
+/// (Get-FocusSession en guard.ps1). Android: la VPN y el escudo de accesibilidad
+/// (FocusMode.kt), que reciben todas las ventanas de trabajo y siguen solos.
 class FocusController extends ChangeNotifier {
   FocusController(this._prefs, this._blocker) {
     _load();
@@ -148,7 +159,7 @@ class FocusController extends ChangeNotifier {
   Set<String> groups = {for (final g in kFocusGroups) g.id};
   List<String> customDomains = [];
 
-  /// Programas propios: .exe → nombre visible.
+  /// Programas propios: .exe (Windows) o paquete (Android) → nombre visible.
   Map<String, String> customApps = {};
 
   /// Minutos de concentración por día ('2026-12-23' → 95).
@@ -301,14 +312,20 @@ class FocusController extends ChangeNotifier {
     Map<String, String> apps,
     List<String> paths,
     List<String> pathExceptions,
+    List<String> packages,
+    bool games,
   }) get blockList {
     final domains = <String>{};
     final allow = <String>{};
     final apps = <String, String>{};
     final paths = <String>{};
     final except = <String>{};
+    final packages = <String>{};
+    var games = false;
     for (final g in kFocusGroups) {
       if (!groups.contains(g.id)) continue;
+      packages.addAll(g.packages);
+      games = games || g.games;
       domains.addAll(g.domains);
       allow.addAll(g.allow);
       apps.addAll(g.apps);
@@ -317,12 +334,15 @@ class FocusController extends ChangeNotifier {
     }
     domains.addAll(customDomains);
     apps.addAll(customApps);
+    packages.addAll(customApps.keys);
     return (
       domains: domains.toList(),
       allow: allow.toList(),
       apps: apps,
       paths: paths.toList(),
       pathExceptions: except.toList(),
+      packages: packages.toList(),
+      games: games,
     );
   }
 
@@ -400,6 +420,8 @@ class FocusController extends ChangeNotifier {
       apps: list.apps.keys.toList(),
       paths: list.paths,
       pathExceptions: list.pathExceptions,
+      packages: list.packages,
+      games: list.games,
       startedAt: now,
     );
     lastResult = null;
@@ -589,8 +611,33 @@ class FocusController extends ChangeNotifier {
     };
   }
 
+  /// Android: la sesión entera, con todas sus ventanas de trabajo, para que los
+  /// descansos y la vuelta al trabajo se apliquen aunque Focus esté cerrado.
+  Map<String, dynamic>? nativePayload() {
+    final s = session;
+    if (s == null) return null;
+    final now = DateTime.now();
+    final windows = [
+      for (final p in s.phases)
+        if (p.work && (p.end == null || p.end!.isAfter(now)))
+          {'s': p.start.millisecondsSinceEpoch, 'e': p.end?.millisecondsSinceEpoch ?? -1},
+    ];
+    if (windows.isEmpty) return null;
+    return {
+      'id': s.id,
+      'strict': s.strict,
+      'windows': windows,
+      'domains': s.domains,
+      'allow': s.allow,
+      'packages': s.packages,
+      'games': s.games,
+      if (s.pausedAt != null)
+        'pausedUntil': (s.pausedUntil ?? now.add(const Duration(hours: 12))).millisecondsSinceEpoch,
+    };
+  }
+
   Future<void> _syncGuard() async {
-    final payload = guardPayload();
+    final payload = _blocker.isSupported ? nativePayload() : guardPayload();
     final json = jsonEncode(payload);
     if (json == _lastGuardJson && !guardWriteFailed) return;
     final ok = await _blocker.setFocusSession(payload);

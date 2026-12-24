@@ -106,3 +106,7 @@ android/app/src/main/kotlin/com/focusapp/focus_app/
   BootReceiver.kt            reactivación al reiniciar
   MainActivity.kt            canal de métodos con Flutter
 ```
+
+## Modo concentración en Android
+
+`FocusController.nativePayload()` pasa a `FocusMode.kt` (canal `setFocusSession`) la sesión entera: ventanas de trabajo (`windows`, en ms; `e = -1` sin límite), `pausedUntil`, dominios, excepciones, paquetes y `games`. Desde ahí se aplica aunque Focus esté cerrado: la VPN responde NXDOMAIN a los dominios de la sesión (salvo los que tienen una excepción dentro, como youtube.com, que se frenan en la barra del navegador); el escudo de accesibilidad manda al inicio con un aviso al abrir una app de la sesión o un juego (`ApplicationInfo.CATEGORY_GAME`); y una notificación fija con cuenta atrás cambia sola entre concentración, descanso y pausa con alarmas exactas en cada cambio (se reprograma al reiniciar).

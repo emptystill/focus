@@ -49,6 +49,33 @@ void main() {
     expect(soft, ['youtube.com']);
   });
 
+  test('Android: la sesión entera con sus ventanas, apps y juegos', () async {
+    await focus.start(mode: FocusMode.pomodoro, cycles: 4);
+    final p = focus.nativePayload()!;
+    final windows = (p['windows'] as List).cast<Map<String, dynamic>>();
+    expect(windows, hasLength(4), reason: 'los descansos no bloquean');
+    expect(windows.first['e'] - windows.first['s'], const Duration(minutes: 25).inMilliseconds);
+    expect(p['packages'], containsAll(['com.instagram.android', 'com.google.android.youtube', 'com.discord']));
+    expect(p['packages'], isNot(contains('com.google.android.apps.youtube.music')));
+    expect(p['games'], isTrue);
+    expect(p['allow'], contains('music.youtube.com'));
+    expect(p.containsKey('pausedUntil'), isFalse);
+
+    await focus.pause(const Duration(minutes: 10));
+    final paused = focus.nativePayload()!;
+    final until = DateTime.fromMillisecondsSinceEpoch(paused['pausedUntil'] as int);
+    expect(until.difference(DateTime.now()).inMinutes, inInclusiveRange(9, 10));
+  });
+
+  test('Android: sin límite y sin el grupo de juegos', () async {
+    await focus.setGroup('games', false);
+    await focus.start(mode: FocusMode.open);
+    final p = focus.nativePayload()!;
+    expect((p['windows'] as List).single['e'], -1);
+    expect(p['games'], isFalse);
+    expect(p['packages'], isNot(contains('com.discord')));
+  });
+
   test('sesión estricta: no se puede terminar y la pausa máxima es 30 min', () async {
     await focus.start(mode: FocusMode.timer, minutes: 50, strict: true);
     final endBefore = focus.session!.phases.first.end!;
