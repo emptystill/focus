@@ -33,9 +33,17 @@ class _FocusScreenState extends State<FocusScreen> {
   late int _cycles = focus.lastCycles;
   late bool _strict = focus.lastStrict;
 
+  /// Android: nombre del tono de la alarma.
+  String? _soundTitle;
+
   @override
   void initState() {
     super.initState();
+    if (_android) {
+      widget.state.blocker.alarmSoundTitle().then((t) {
+        if (mounted) setState(() => _soundTitle = t);
+      });
+    }
     _refreshGuard();
     _guardTimer = Timer.periodic(const Duration(seconds: 5), (_) => _refreshGuard());
   }
@@ -245,6 +253,16 @@ class _FocusScreenState extends State<FocusScreen> {
           onChanged: focus.setAlarmOnEnd,
         ),
       ),
+      if (focus.alarmOnEnd && (_android || widget.state.blocker.isWindows))
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.music_note_outlined),
+            title: const Text('Sonido de la alarma'),
+            subtitle: Text(_android ? (_soundTitle ?? 'Alarma del teléfono') : 'Alarma ${focus.windowsAlarmSound} de Windows'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: _pickSound,
+          ),
+        ),
       const SizedBox(height: 16),
       _label(theme, 'Qué bloquear'),
       Card(
@@ -383,6 +401,50 @@ class _FocusScreenState extends State<FocusScreen> {
     }
     await focus.start(mode: _mode, minutes: _minutes, cycles: _cycles, strict: strict);
     if (focus.miniOnStart) await DesktopShell.instance.showMini();
+  }
+
+  Future<void> _pickSound() async {
+    if (_android) {
+      final title = await widget.state.blocker.pickAlarmSound();
+      if (title != null && mounted) setState(() => _soundTitle = title);
+      return;
+    }
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (context) => ListenableBuilder(
+        listenable: focus,
+        builder: (context, _) => SafeArea(
+          child: SizedBox(
+            height: MediaQuery.of(context).size.height * 0.75,
+            child: ListView(
+              padding: const EdgeInsets.only(bottom: 16),
+              children: [
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
+                  child: Text('Toca ▶ para escucharla. Windows solo permite sus propias alarmas.'),
+                ),
+                for (var n = 1; n <= 10; n++)
+                  ListTile(
+                    leading: Icon(
+                      focus.windowsAlarmSound == n ? Icons.radio_button_checked : Icons.radio_button_unchecked,
+                      color: focus.windowsAlarmSound == n ? Theme.of(context).colorScheme.primary : null,
+                    ),
+                    title: Text('Alarma $n'),
+                    trailing: IconButton(
+                      icon: const Icon(Icons.play_arrow),
+                      tooltip: 'Escuchar',
+                      onPressed: () => widget.state.blocker.previewWindowsAlarm(n),
+                    ),
+                    onTap: () => focus.setWindowsAlarmSound(n),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   String _customSummary() {

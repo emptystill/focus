@@ -182,6 +182,23 @@ class BlockerService {
     return ok ?? false;
   }
 
+  // ---------- Sonido de la alarma ----------
+
+  /// Android: nombre del tono elegido para la alarma del modo concentración.
+  Future<String?> alarmSoundTitle() => _safe(() => _channel.invokeMethod<String>('getAlarmSound'));
+
+  /// Android: abre el selector de tonos del teléfono. null = canceló.
+  Future<String?> pickAlarmSound() => _safe(() => _channel.invokeMethod<String>('pickAlarmSound'));
+
+  /// Windows: alarma elegida (1–10).
+  void setWindowsAlarmSound(int n) {
+    if (isWindows) _notifier.alarmSound = n;
+  }
+
+  Future<void> previewWindowsAlarm(int n) async {
+    if (isWindows) await _notifier.previewAlarm(n);
+  }
+
   /// La sesión terminó por tiempo: aviso al momento, con alarma si está activada.
   Future<void> focusCompleted({required bool alarm}) async {
     if (isWindows) return _notifier.showFocusDone(alarm: alarm);

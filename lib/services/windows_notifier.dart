@@ -66,12 +66,42 @@ class WindowsNotifier {
     } catch (_) {}
   }
 
+  /// Sonidos de alarma de Windows (Alarma 1 a 10). Un archivo propio solo se
+  /// permite a apps empaquetadas (MSIX), no con el instalador de Focus.
+  static const alarmSounds = [
+    WindowsNotificationSound.alarm1, WindowsNotificationSound.alarm2, WindowsNotificationSound.alarm3,
+    WindowsNotificationSound.alarm4, WindowsNotificationSound.alarm5, WindowsNotificationSound.alarm6,
+    WindowsNotificationSound.alarm7, WindowsNotificationSound.alarm8, WindowsNotificationSound.alarm9,
+    WindowsNotificationSound.alarm10,
+  ];
+
+  /// Alarma elegida (1–10).
+  int alarmSound = 1;
+
+  WindowsNotificationSound get _sound => alarmSounds[(alarmSound - 1).clamp(0, alarmSounds.length - 1)];
+
   /// Fin de la sesión: modo alarma (se queda en pantalla) con el sonido de alarma en bucle.
-  static final _alarm = WindowsNotificationDetails(
-    scenario: WindowsNotificationScenario.alarm,
-    audio: WindowsNotificationAudio.preset(sound: WindowsNotificationSound.alarm1, shouldLoop: true),
-    actions: const [WindowsAction(content: 'Detener', arguments: 'focus')],
-  );
+  WindowsNotificationDetails get _alarm => WindowsNotificationDetails(
+        scenario: WindowsNotificationScenario.alarm,
+        audio: WindowsNotificationAudio.preset(sound: _sound, shouldLoop: true),
+        actions: const [WindowsAction(content: 'Detener', arguments: 'focus')],
+      );
+
+  /// Para escuchar una alarma antes de elegirla (suena una vez).
+  Future<void> previewAlarm(int n) async {
+    if (!await _init()) return;
+    try {
+      await _plugin.show(
+        id: 9598,
+        title: '🔔 Alarma $n',
+        body: 'Así sonará al terminar la sesión de concentración.',
+        payload: 'focus',
+        notificationDetails: WindowsNotificationDetails(
+          audio: WindowsNotificationAudio.preset(sound: alarmSounds[(n - 1).clamp(0, 9)]),
+        ),
+      );
+    } catch (_) {}
+  }
 
   /// Fin de la sesión, al momento (la app la cierra al llegar la hora).
   Future<void> showFocusDone({required bool alarm}) async {

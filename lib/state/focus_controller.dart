@@ -150,6 +150,17 @@ class FocusController extends ChangeNotifier {
   static const _kLast = 'focus_last';
   static const _kMini = 'focus_mini';
   static const _kAlarm = 'focus_alarm';
+  static const _kAlarmSound = 'focus_alarm_sound';
+
+  /// Windows: alarma elegida (1–10). En Android el tono lo guarda el teléfono.
+  int get windowsAlarmSound => (_prefs.getInt(_kAlarmSound) ?? 1).clamp(1, 10);
+
+  Future<void> setWindowsAlarmSound(int n) async {
+    await _prefs.setInt(_kAlarmSound, n.clamp(1, 10));
+    _blocker.setWindowsAlarmSound(windowsAlarmSound);
+    notifyListeners();
+    if (session != null) await _syncNotices(); // el aviso programado usa el sonido nuevo
+  }
 
   /// Sonar una alarma al terminar la sesión (Windows y Android).
   bool get alarmOnEnd => _prefs.getBool(_kAlarm) ?? true;
@@ -201,6 +212,7 @@ class FocusController extends ChangeNotifier {
   // ---------------------------------------------------------------- lectura
 
   void _load() {
+    _blocker.setWindowsAlarmSound(windowsAlarmSound);
     groups = (_prefs.getStringList(_kGroups) ?? [for (final g in kFocusGroups) g.id]).toSet();
     customDomains = _prefs.getStringList(_kDomains) ?? [];
     try {

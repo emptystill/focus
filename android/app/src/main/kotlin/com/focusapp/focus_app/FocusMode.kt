@@ -11,6 +11,7 @@ import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.media.AudioAttributes
 import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Build
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -37,6 +38,61 @@ object FocusMode {
     private const val ALARM_CHANNEL = "focus_alarm"
     private const val ALARM_TIMEOUT_MS = 60_000L
     const val ACTION_STOP_ALARM = "com.focusapp.focus_app.STOP_FOCUS_ALARM"
+
+    /** Sonido elegido: sin valor = alarma predeterminada del teléfono; "" = silencio. */
+    private const val KEY_SOUND = "alarm_sound"
+
+    private fun defaultAlarm(): Uri? = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+        ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+
+    /** null = silencio. */
+    fun alarmSound(c: Context): Uri? {
+        val v = prefs(c).getString(KEY_SOUND, null) ?: return defaultAlarm()
+        return if (v.isEmpty()) null else Uri.parse(v)
+    }
+
+    fun alarmSoundIsDefault(c: Context) = prefs(c).getString(KEY_SOUND, null) == null
+
+    /** [uri] null = silencio; [isDefault] = volver a la alarma del teléfono. */
+    fun setAlarmSound(c: Context, uri: Uri?, isDefault: Boolean) {
+        prefs(c).edit().apply {
+            if (isDefault) remove(KEY_SOUND) else putString(KEY_SOUND, uri?.toString() ?: "")
+        }.apply()
+    }
+
+    fun alarmSoundTitle(c: Context): String {
+        if (alarmSoundIsDefault(c)) return "Alarma del teléfono"
+        val uri = alarmSound(c) ?: return "Sin sonido (solo vibra)"
+        return try {
+            RingtoneManager.getRingtone(c, uri)?.getTitle(c) ?: "Tono elegido"
+        } catch (_: Exception) {
+            "Tono elegido"
+        }
+    }
+
+    /**
+     * El sonido de un canal no se puede cambiar después de crearlo: cada sonido
+     * tiene su canal y se borran los de sonidos anteriores.
+     */
+    private fun alarmChannel(c: Context, nm: NotificationManager, sound: Uri?, attrs: AudioAttributes): String {
+        val id = when {
+            alarmSoundIsDefault(c) -> ALARM_CHANNEL
+            sound == null -> "${ALARM_CHANNEL}_silent"
+            else -> "${ALARM_CHANNEL}_${Integer.toHexString(sound.toString().hashCode())}"
+        }
+        if (Build.VERSION.SDK_INT >= 26) {
+            for (ch in nm.notificationChannels) {
+                if (ch.id.startsWith(ALARM_CHANNEL) && ch.id != id) nm.deleteNotificationChannel(ch.id)
+            }
+            nm.createNotificationChannel(
+                NotificationChannel(id, "Alarma del modo concentración", NotificationManager.IMPORTANCE_HIGH).apply {
+                    setSound(sound, if (sound == null) null else attrs)
+                    enableVibration(true)
+                },
+            )
+        }
+        return id
+    }
 
     /** Una pausa "hasta que la reanudes" llega como 12 h: no se muestra cuenta atrás. */
     private const val OPEN_PAUSE_MS = 6 * 60 * 60 * 1000L
@@ -249,20 +305,12 @@ object FocusMode {
 
     /** Fin de la sesión: sonido de alarma repetido hasta tocar "Detener" (máximo 1 min). */
     private fun postAlarm(c: Context, nm: NotificationManager) {
-        val sound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+        val sound = alarmSound(c)
         val attrs = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_ALARM)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build()
-        if (Build.VERSION.SDK_INT >= 26) {
-            nm.createNotificationChannel(
-                NotificationChannel(ALARM_CHANNEL, "Alarma del modo concentración", NotificationManager.IMPORTANCE_HIGH).apply {
-                    setSound(sound, attrs)
-                    enableVibration(true)
-                },
-            )
-        }
+        val channelId = alarmChannel(c, nm, sound, attrs)
         val open = PendingIntent.getActivity(
             c, 7302,
             Intent(c, MainActivity::class.java)
@@ -275,7 +323,7 @@ object FocusMode {
             Intent(c, FocusModeReceiver::class.java).setAction(ACTION_STOP_ALARM),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, ALARM_CHANNEL) else {
+        val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, channelId) else {
             @Suppress("DEPRECATION")
             Notification.Builder(c).setSound(sound, attrs).setPriority(Notification.PRIORITY_HIGH)
         }

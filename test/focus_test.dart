@@ -111,6 +111,14 @@ void main() {
     expect(blocker.completed, isEmpty);
   });
 
+  test('Windows: alarma elegida entre las 10 del sistema', () async {
+    expect(focus.windowsAlarmSound, 1);
+    await focus.setWindowsAlarmSound(7);
+    expect(focus.windowsAlarmSound, 7);
+    await focus.setWindowsAlarmSound(42);
+    expect(focus.windowsAlarmSound, 10);
+  });
+
   test('Android: sin límite y sin el grupo de juegos', () async {
     await focus.setGroup('games', false);
     await focus.start(mode: FocusMode.open);

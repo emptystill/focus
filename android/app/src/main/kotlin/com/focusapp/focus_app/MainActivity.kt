@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.hardware.biometrics.BiometricManager
 import android.hardware.biometrics.BiometricPrompt
+import android.media.RingtoneManager
 import android.net.Uri
 import android.net.VpnService
 import android.os.Build
@@ -33,6 +34,8 @@ class MainActivity : FlutterActivity() {
     private val backupOpenCode = 4244
     private var pendingBackup: MethodChannel.Result? = null
     private var pendingBackupContent: String? = null
+    private val alarmSoundCode = 4245
+    private var pendingAlarmSound: MethodChannel.Result? = null
     private var channel: MethodChannel? = null
 
     /** Acción pendiente al abrir la app desde una notificación (p. ej. abrir el SOS). */
@@ -177,6 +180,29 @@ class MainActivity : FlutterActivity() {
                         texts = call.argument<List<String>>("notice") ?: emptyList(),
                     )
                     result.success(true)
+                }
+
+                "getAlarmSound" -> result.success(FocusMode.alarmSoundTitle(this))
+
+                "pickAlarmSound" -> {
+                    pendingAlarmSound?.success(null)
+                    pendingAlarmSound = result
+                    val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
+                        .putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM)
+                        .putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "Sonido de la alarma")
+                        .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+                        .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true)
+                        .putExtra(RingtoneManager.EXTRA_RINGTONE_DEFAULT_URI, Settings.System.DEFAULT_ALARM_ALERT_URI)
+                        .putExtra(
+                            RingtoneManager.EXTRA_RINGTONE_EXISTING_URI,
+                            if (FocusMode.alarmSoundIsDefault(this)) Settings.System.DEFAULT_ALARM_ALERT_URI else FocusMode.alarmSound(this),
+                        )
+                    try {
+                        startActivityForResult(intent, alarmSoundCode)
+                    } catch (_: Exception) {
+                        pendingAlarmSound = null
+                        result.success(null)
+                    }
                 }
 
                 "focusCompleted" -> {
@@ -324,6 +350,19 @@ class MainActivity : FlutterActivity() {
             if (granted) BlockerVpnService.start(this)
             pendingStart?.success(granted)
             pendingStart = null
+        }
+        if (requestCode == alarmSoundCode) {
+            val result = pendingAlarmSound ?: return
+            pendingAlarmSound = null
+            if (resultCode != Activity.RESULT_OK || data == null) {
+                result.success(null) // canceló: se queda como estaba
+                return
+            }
+            @Suppress("DEPRECATION")
+            val uri = data.getParcelableExtra<Uri>(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
+            val isDefault = uri != null && uri == Settings.System.DEFAULT_ALARM_ALERT_URI
+            FocusMode.setAlarmSound(this, uri, isDefault)
+            result.success(FocusMode.alarmSoundTitle(this))
         }
         if (requestCode == backupSaveCode || requestCode == backupOpenCode) {
             val result = pendingBackup ?: return
