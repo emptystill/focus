@@ -58,6 +58,14 @@ class WindowsNotifier {
     return a;
   }
 
+  /// Notificación inmediata. Al tocarla se abre [payload] (p. ej. 'protection').
+  Future<void> show(int id, String title, String body, String payload) async {
+    if (!await _init()) return;
+    try {
+      await _plugin.show(id: id, title: title, body: body, payload: payload);
+    } catch (_) {}
+  }
+
   String _remindersJson = '[]';
   DateTime? _openFrom;
   List<String> _notice = const [];

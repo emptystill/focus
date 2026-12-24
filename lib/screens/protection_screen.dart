@@ -75,6 +75,7 @@ class _ProtectionScreenState extends State<ProtectionScreen> {
             const SizedBox(height: 20),
             if (windows) ...[
               if (status.guardOutdated) ...[_updateCard(theme), const SizedBox(height: 8)],
+              if (state.recentTamper.isNotEmpty) ...[_tamperCard(theme), const SizedBox(height: 8)],
               _appBlockCard(),
               const SizedBox(height: 8),
               _windowsCard(theme),
@@ -257,10 +258,58 @@ class _ProtectionScreenState extends State<ProtectionScreen> {
         contentPadding: const EdgeInsets.fromLTRB(18, 8, 12, 8),
         leading: const Icon(Icons.system_update_alt),
         title: const Text('Actualiza Focus Guard'),
-        subtitle: const Text('Hay funciones nuevas (bloqueo de apps). Windows pedirá permiso de administrador.'),
+        subtitle: const Text('Hay mejoras en la protección. Windows pedirá permiso de administrador.'),
         trailing: _busy
             ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
             : FilledButton(onPressed: _updateGuard, child: const Text('Actualizar')),
+      ),
+    );
+  }
+
+  /// Lo que Focus Guard tuvo que reparar en los últimos 7 días.
+  Widget _tamperCard(ThemeData theme) {
+    final items = state.recentTamper.take(5).toList();
+    String when(DateTime at) {
+      final l = at.toLocal();
+      String two(int n) => n.toString().padLeft(2, '0');
+      return '${two(l.day)}/${two(l.month)} ${two(l.hour)}:${two(l.minute)}';
+    }
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.gpp_maybe_outlined, color: theme.colorScheme.tertiary),
+                const SizedBox(width: 10),
+                Expanded(child: Text('Cambios reparados', style: theme.textTheme.titleSmall)),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Alguien cambió la protección y Focus Guard la volvió a poner (últimos 7 días).',
+              style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+            ),
+            const SizedBox(height: 8),
+            for (final t in items)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 2),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 92,
+                      child: Text(when(t.at),
+                          style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+                    ),
+                    Expanded(child: Text(t.label, style: theme.textTheme.bodyMedium)),
+                  ],
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

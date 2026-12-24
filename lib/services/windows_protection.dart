@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'desktop_shell.dart';
+import 'guard_alerts.dart';
 
 /// Estado de Focus Guard en Windows (lo escribe el guardián en status.json).
 class WindowsGuardStatus {
@@ -17,7 +18,15 @@ class WindowsGuardStatus {
     this.version = 0,
     this.focusId,
     this.writable = true,
+    this.tamper = const [],
+    this.lastRun,
   });
+
+  /// Lo que el guardián tuvo que reparar porque alguien lo cambió (v7).
+  final List<GuardTamper> tamper;
+
+  /// Última vez que se ejecutó el guardián.
+  final DateTime? lastRun;
 
   /// La app puede escribir sus órdenes al guardián (user\settings.json).
   /// Versiones anteriores del instalador quitaban este permiso sin querer.
@@ -106,6 +115,8 @@ class WindowsProtection {
       writable: writable,
       version: installed ? ((st['version'] as num?)?.toInt() ?? 0) : 0,
       focusId: st['focusId'] as String?,
+      tamper: GuardTamper.parse(st['tamper']),
+      lastRun: last,
     );
   }
 

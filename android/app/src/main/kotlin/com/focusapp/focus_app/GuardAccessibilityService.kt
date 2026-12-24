@@ -1,6 +1,11 @@
 package com.focusapp.focus_app
 
 import android.accessibilityservice.AccessibilityService
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.os.Build
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -20,6 +25,10 @@ import android.view.accessibility.AccessibilityNodeInfo
 class GuardAccessibilityService : AccessibilityService() {
 
     companion object {
+        /** El mismo canal que las alertas de la VPN (BlockerVpnService.CHANNEL_ALERT). */
+        private const val ALERT_CHANNEL = "focus_alert"
+        private const val ALERT_ID = 1004
+
         /** Apps del sistema donde se podría apagar o desinstalar Focus. */
         private val GUARDED_PACKAGES = setOf(
             "com.android.settings",
@@ -91,6 +100,55 @@ class GuardAccessibilityService : AccessibilityService() {
     }
 
     override fun onInterrupt() {}
+
+    /**
+     * Android desconecta el servicio cuando alguien apaga el escudo en Ajustes.
+     * Si no fue tras la espera de 45 min (ni con la protección apagada), se avisa.
+     */
+    override fun onUnbind(intent: Intent?): Boolean {
+        try {
+            val prefs = getSharedPreferences(BlockerVpnService.PREFS, Context.MODE_PRIVATE)
+            GuardConfig.ensureLoaded(this)
+            if (prefs.getBoolean(BlockerVpnService.KEY_ENABLED, false) && !GuardConfig.settingsUnlocked()) {
+                showOffAlert()
+            }
+        } catch (_: Exception) {
+        }
+        return super.onUnbind(intent)
+    }
+
+    private fun showOffAlert() {
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= 26) {
+            nm.createNotificationChannel(
+                NotificationChannel(ALERT_CHANNEL, "Alertas de protección", NotificationManager.IMPORTANCE_HIGH),
+            )
+        }
+        val open = PendingIntent.getActivity(
+            this,
+            7,
+            Intent(this, MainActivity::class.java)
+                .putExtra(MainActivity.EXTRA_ACTION, "protection")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val builder = if (Build.VERSION.SDK_INT >= 26) {
+            Notification.Builder(this, ALERT_CHANNEL)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+        }
+        nm.notify(
+            ALERT_ID,
+            builder
+                .setContentTitle("Se apagó el escudo de Focus")
+                .setContentText("Alguien lo desactivó en Ajustes sin la espera. Toca para volver a activarlo.")
+                .setSmallIcon(android.R.drawable.ic_lock_lock)
+                .setContentIntent(open)
+                .setAutoCancel(true)
+                .build(),
+        )
+    }
 
     private fun checkBlockedApp(pkg: String): Boolean {
         val mode = GuardConfig.blockedMode(pkg) ?: return false

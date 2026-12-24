@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../data/milestones.dart';
 import '../data/quotes.dart';
 import '../services/blocker_service.dart';
+import '../services/guard_alerts.dart';
 import '../services/updater.dart';
 import 'body.dart';
 import 'focus_controller.dart';
@@ -473,9 +474,53 @@ class AppState extends ChangeNotifier {
         s.guardEnabled != status.guardEnabled ||
         s.disabling != status.disabling ||
         s.guardOutdated != status.guardOutdated ||
-        s.issues.length != status.issues.length;
+        s.issues.length != status.issues.length ||
+        s.tamper.length != status.tamper.length;
     status = s;
     if (changed) notifyListeners();
+    if (blocker.isWindows) await _checkGuardAlerts(s);
+  }
+
+  // ---------------- Avisos de manipulación (Windows) ----------------
+
+  static const _kTamperSeen = 'guard_tamper_seen';
+  static const _kStaleNotified = 'guard_stale_notified';
+  DateTime? _guardStaleSince;
+  bool _checkingAlerts = false;
+
+  /// Lo reparado en los últimos 7 días (se muestra en Protección).
+  List<GuardTamper> get recentTamper {
+    final from = DateTime.now().toUtc().subtract(const Duration(days: 7));
+    return [for (final t in status.tamper.reversed) if (t.at.isAfter(from)) t];
+  }
+
+  Future<void> _checkGuardAlerts(BlockerStatus s) async {
+    if (_checkingAlerts) return;
+    _checkingAlerts = true;
+    try {
+      final seenText = _prefs.getString(_kTamperSeen);
+      final staleNotified = _prefs.getBool(_kStaleNotified) ?? false;
+      final r = checkGuardAlerts(
+        now: DateTime.now(),
+        installed: s.guardInstalled,
+        protectionOn: s.enabled,
+        lastRun: s.guardLastRun,
+        tamper: s.tamper,
+        seenUntil: DateTime.tryParse(seenText ?? ''),
+        staleNotified: staleNotified,
+        staleSince: _guardStaleSince,
+      );
+      _guardStaleSince = r.staleSince;
+      // Solo se escribe si cambia (esto se revisa cada 5 s).
+      final newSeen = r.seenUntil?.toIso8601String();
+      if (newSeen != null && newSeen != seenText) await _prefs.setString(_kTamperSeen, newSeen);
+      if (r.staleNotified != staleNotified) await _prefs.setBool(_kStaleNotified, r.staleNotified);
+      for (var i = 0; i < r.alerts.length; i++) {
+        await blocker.showAlert(9800 + i, r.alerts[i].title, r.alerts[i].body);
+      }
+    } finally {
+      _checkingAlerts = false;
+    }
   }
 
   // ---------------- Espera obligatoria ----------------
@@ -633,7 +678,14 @@ class AppState extends ChangeNotifier {
   static const _backupVersion = 1;
 
   /// Claves que una copia nunca restaura: la espera para desactivar sigue su curso.
-  static const _notRestored = {_kDisableReq, _kLastBackup, _kUpdateChecked, 'focus_session'};
+  static const _notRestored = {
+    _kDisableReq,
+    _kLastBackup,
+    _kUpdateChecked,
+    'focus_session',
+    _kTamperSeen,
+    _kStaleNotified,
+  };
 
   DateTime? get lastBackup {
     final v = _prefs.getString(_kLastBackup);

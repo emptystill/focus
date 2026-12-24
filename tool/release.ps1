@@ -33,6 +33,8 @@ if ($LASTEXITCODE -eq 0) { throw "La versión $tag ya existe en GitHub. Sube la 
 # --- Pruebas y compilación
 & C:\src\flutter\bin\flutter.bat test
 if ($LASTEXITCODE -ne 0) { throw 'Las pruebas fallaron.' }
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'test_guard.ps1')
+if ($LASTEXITCODE -ne 0) { throw 'Las pruebas de Focus Guard fallaron.' }
 
 & C:\src\flutter\bin\flutter.bat build apk --release
 if ($LASTEXITCODE -ne 0) { throw 'flutter build apk falló.' }

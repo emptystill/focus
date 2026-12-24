@@ -7,6 +7,7 @@ import 'package:local_auth/local_auth.dart';
 
 import 'backup_crypto.dart';
 import 'desktop_shell.dart';
+import 'guard_alerts.dart';
 import 'windows_notifier.dart';
 import 'windows_protection.dart';
 
@@ -24,7 +25,19 @@ class BlockerStatus {
     this.disabling = false,
     this.issues = const [],
     this.guardOutdated = false,
+    this.guardInstalled = false,
+    this.guardLastRun,
+    this.tamper = const [],
   });
+
+  /// Windows: Focus Guard está instalado.
+  final bool guardInstalled;
+
+  /// Windows: última ejecución de Focus Guard.
+  final DateTime? guardLastRun;
+
+  /// Windows: lo que Focus Guard reparó porque alguien lo cambió.
+  final List<GuardTamper> tamper;
 
   /// Windows: hay una versión nueva de Focus Guard para instalar.
   final bool guardOutdated;
@@ -121,6 +134,9 @@ class BlockerService {
         disabling: s.disabling,
         issues: s.errors,
         guardOutdated: s.outdated,
+        guardInstalled: s.installed,
+        guardLastRun: s.lastRun,
+        tamper: s.tamper,
       );
     }
     if (!isSupported) return BlockerStatus.unsupported;
@@ -182,6 +198,11 @@ class BlockerService {
           'openFrom': openFrom?.millisecondsSinceEpoch ?? 0,
           'openUntil': openUntil?.millisecondsSinceEpoch ?? 0,
         }));
+  }
+
+  /// Windows: notificación inmediata (p. ej. aviso de manipulación).
+  Future<void> showAlert(int id, String title, String body) async {
+    if (isWindows) await _notifier.show(id, title, body, 'protection');
   }
 
   // ---------- Acciones desde notificaciones ----------

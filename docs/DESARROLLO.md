@@ -12,6 +12,12 @@ flutter run            # teléfono con depuración USB o emulador
 flutter run -d windows
 ```
 
+Pruebas de Focus Guard (Windows, no tocan el sistema: simulan DNS, hosts, firewall, registro y procesos). `tool\release.ps1` las ejecuta antes de publicar:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tool\test_guard.ps1
+```
+
 ## Publicar una versión
 
 1. Sube la versión (actualiza `pubspec.yaml`, `lib/version.dart` e `installer/focus.iss`):
@@ -52,6 +58,7 @@ Al pulsar **Activar protección**, Windows pide permiso de administrador una vez
 | Firewall | Bloquea DNS públicos sin filtro (Google, Cloudflare 1.1.1.1, Quad9, OpenDNS, AdGuard, NextDNS…) y DNS sobre TLS/QUIC (puerto 853). |
 | Apps bloqueadas | Protección › Bloqueo de apps: programas o juegos siempre o solo de noche. Mientras hay alguno activo, el guardián vigila ~50 s de cada minuto y los cierra en ~3 s con un aviso (`msg.exe`). Nunca cierra Explorer, Focus ni procesos del sistema. |
 | Modo concentración (v4) | La app escribe `focus` en settings.json: `id`, `end`, `strict`, `domains`, `allow`, `apps`, `pausedUntil`. El guardián lo aplica con el hosts (dominio, `www.` y `m.`, salvo los que tienen excepciones), `URLBlocklist`/`URLAllowlist` de Chrome, Edge y Brave (v6: tras cambiarlas llama a `RefreshPolicyEx` para que los navegadores abiertos las relean al momento), el cierre de apps y (v5) de los programas en carpetas de juegos. Revisa settings.json cada 3 s, así que inicio, pausa y fin se aplican enseguida. Funciona aunque la protección esté apagada. Las sesiones **estrictas** se copian en state.json: no se pueden acortar, vaciar ni reemplazar, duran como máximo 12 h, solo aceptan pausas de hasta 30 min y bloquean la desinstalación hasta su fin. |
+| Avisos de manipulación (v7) | Si la protección ya estaba aplicada y el guardián tiene que reparar DNS, reglas de navegadores o firewall, o su bloque de hosts no coincide con la huella que guardó (`hostsHash` en state.json), lo anota en `tamper` (status.json; máximo 20, el mismo tipo no se repite en 10 min). La app avisa con una notificación y lo muestra en Protección; también avisa si el guardián lleva más de 10 min sin ejecutarse (tras 3 min con la app despierta, por si el PC acaba de salir de suspensión). En Android se avisa si el escudo de accesibilidad se apaga sin la espera. |
 
 **Espera de 45 min:** la app (sin privilegios) solo puede escribir `C:\ProgramData\FocusApp\user\settings.json`. El guardián mide la espera con su propio reloj (`state.json`, solo SYSTEM/Administradores), así que editar fechas a mano no la acorta. Al confirmar, la quita en ≤1 min. Con la protección apagada aparece *Quitar Focus Guard del sistema*.
 

@@ -14,6 +14,9 @@
 #      Ademas de los .exe de la lista, cierra los programas de las carpetas de
 #      juegos (p. ej. steamapps\common), salvo las excepciones (Wallpaper Engine).
 #   7. Repara el permiso de escritura de la carpeta "user" si falta.
+#   8. Anota en status.json (tamper) lo que tuvo que reparar porque alguien lo
+#      cambio: DNS, reglas de navegadores, firewall o el bloque de Focus en hosts.
+#      La app lo avisa con una notificacion.
 #
 # La app (sin permisos de administrador) solo puede escribir user\settings.json.
 # Ese archivo NO es de confianza: la espera de 45 min se mide con el reloj
@@ -23,7 +26,7 @@
 param([switch]$LibraryOnly)
 
 $ErrorActionPreference = 'Continue'
-$Version = 6
+$Version = 7
 $FocusMaxHours = 12
 $FocusMaxPauseMinutes = 31   # 30 min de la app + margen
 $WaitMinutes = 45
@@ -147,6 +150,9 @@ function Apply-Dns($state) {
       if ($null -eq $saved) {
         # Guardamos lo que tenia para devolverlo al desactivar.
         $state.savedDns | Add-Member -NotePropertyName $key -NotePropertyValue $cur -Force
+      } else {
+        # Ya lo habiamos puesto y alguien lo cambio.
+        $script:DnsTampered = $true
       }
       Set-DnsClientServerAddress -InterfaceIndex $a.ifIndex -ServerAddresses ($Dns4 + $Dns6) -ErrorAction Stop
       $changed = $true
@@ -201,6 +207,7 @@ $OldPolicies = @(
 )
 
 function Apply-Policies {
+  $fixed = $false
   foreach ($p in $OldPolicies) {
     Remove-ItemProperty -Path $p.Path -Name $p.Name -ErrorAction SilentlyContinue
   }
@@ -210,9 +217,11 @@ function Apply-Policies {
       $cur = (Get-ItemProperty -Path $p.Path -Name $p.Name -ErrorAction SilentlyContinue).($p.Name)
       if ($cur -ne $p.Value) {
         New-ItemProperty -Path $p.Path -Name $p.Name -Value $p.Value -PropertyType $p.Type -Force | Out-Null
+        $fixed = $true
       }
     } catch { $Errors.Add("politica $($p.Name): $_") }
   }
+  return $fixed
 }
 
 function Remove-Policies {
@@ -251,6 +260,39 @@ function Set-HostsBlock([string[]]$domains) {
   return $false
 }
 
+# Huella del bloque de Focus en hosts (para notar si alguien lo edita).
+function Get-HostsBlockHash {
+  try {
+    if (-not (Test-Path -LiteralPath $HostsPath)) { return '' }
+    $inside = $false
+    $block = New-Object System.Collections.Generic.List[string]
+    foreach ($l in @(Get-Content -LiteralPath $HostsPath -Encoding ASCII)) {
+      if ($l -eq $HostsBegin) { $inside = $true; continue }
+      if ($l -eq $HostsEnd) { $inside = $false; continue }
+      if ($inside) { $block.Add($l.Trim()) }
+    }
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    $bytes = $sha.ComputeHash([System.Text.Encoding]::UTF8.GetBytes(($block -join "`n")))
+    return [System.BitConverter]::ToString($bytes).Replace('-', '').Substring(0, 16)
+  } catch { return $null }
+}
+
+# ---------------------------------------------------------------- manipulacion
+
+$TamperMax = 20
+$TamperQuietMinutes = 10   # el mismo tipo no se repite antes de este tiempo
+
+# Anota que alguien cambio algo de la proteccion (Focus ya lo reparo).
+function Add-Tamper($state, [string]$what, [datetime]$now) {
+  $list = @($state.tamper | Where-Object { $null -ne $_ })
+  foreach ($e in $list) {
+    $at = Parse-Date $e.at
+    if ($e.what -eq $what -and $null -ne $at -and ($now - $at).TotalMinutes -lt $TamperQuietMinutes) { return }
+  }
+  $list += [pscustomobject]@{ at = $now.ToString('o'); what = $what }
+  $state.tamper = @($list | Select-Object -Last $TamperMax)
+}
+
 function Get-BlockedDomains($settings) {
   $list = New-Object System.Collections.Generic.List[string]
   foreach ($d in $DohDomains) { $list.Add($d) }
@@ -269,7 +311,7 @@ function Get-BlockedDomains($settings) {
 function Apply-Firewall {
   try {
     $rules = @(Get-NetFirewallRule -Group $FwGroup -ErrorAction SilentlyContinue)
-    if ($rules.Count -ge 3 -and -not ($rules | Where-Object { $_.Enabled -ne 'True' })) { return }
+    if ($rules.Count -ge 3 -and -not ($rules | Where-Object { $_.Enabled -ne 'True' })) { return $false }
     $rules | Remove-NetFirewallRule -ErrorAction SilentlyContinue
     New-NetFirewallRule -DisplayName 'Focus - DNS no filtrado' -Group $FwGroup -Direction Outbound -Action Block `
       -RemoteAddress $UnfilteredDns -Profile Any -ErrorAction Stop | Out-Null
@@ -278,6 +320,7 @@ function Apply-Firewall {
     New-NetFirewallRule -DisplayName 'Focus - DNS sobre QUIC (UDP 853)' -Group $FwGroup -Direction Outbound -Action Block `
       -Protocol UDP -RemotePort 853 -Profile Any -ErrorAction Stop | Out-Null
   } catch { $Errors.Add("firewall: $_") }
+  return $true
 }
 
 function Remove-Firewall {
@@ -529,14 +572,24 @@ function Set-FocusUrlPolicies($session) {
 
 # ---------------------------------------------------------------- proteccion
 
-function Apply-Protection($state, $settings) {
+# $watch: la proteccion ya estaba aplicada por esta version, asi que cualquier
+# cosa que haya que reparar la cambio alguien.
+function Apply-Protection($state, $settings, [bool]$watch = $false, [datetime]$now = (Get-Date).ToUniversalTime()) {
+  $script:DnsTampered = $false
   $dnsChanged = Apply-Dns $state
-  Apply-Policies
-  Apply-Firewall
+  $policiesFixed = Apply-Policies
+  $firewallFixed = Apply-Firewall
   if ($dnsChanged) { Clear-DnsClientCache -ErrorAction SilentlyContinue }
+  if ($watch) {
+    if ($script:DnsTampered) { Add-Tamper $state 'dns' $now }
+    if ($policiesFixed) { Add-Tamper $state 'policies' $now }
+    if ($firewallFixed) { Add-Tamper $state 'firewall' $now }
+  }
+  $state.appliedVersion = $Version
 }
 
 function Remove-Protection($state) {
+  $state.appliedVersion = 0
   Restore-Dns $state
   Remove-Policies
   Remove-Firewall
@@ -544,11 +597,16 @@ function Remove-Protection($state) {
 }
 
 # hosts y listas de bloqueo: lo de la proteccion (si esta activa) + lo de la sesion.
-function Apply-Blocks($state, $settings, $session) {
+function Apply-Blocks($state, $settings, $session, [datetime]$now = (Get-Date).ToUniversalTime()) {
+  if ($state.hostsHash) {
+    $cur = Get-HostsBlockHash
+    if ($null -ne $cur -and $cur -ne $state.hostsHash) { Add-Tamper $state 'hosts' $now }
+  }
   $domains = @()
   if ($state.active) { $domains += @(Get-BlockedDomains $settings) }
   $domains += @(Get-FocusHosts $session)
   $hostsChanged = Set-HostsBlock @($domains | Select-Object -Unique)
+  $state.hostsHash = Get-HostsBlockHash
   Set-FocusUrlPolicies $session
   if ($hostsChanged) { Clear-DnsClientCache -ErrorAction SilentlyContinue }
 }
@@ -563,6 +621,7 @@ function Write-Status($state, $session, [datetime]$now) {
     focusEnd      = if ($null -ne $session) { $session.end } else { $null }
     focusStrict   = ($null -ne $session -and $session.strict)
     focusPaused   = ($null -ne $session -and $session.paused)
+    tamper        = @($state.tamper | Where-Object { $null -ne $_ })
     errors        = @($Errors | Select-Object -First 10)
   })
 }
@@ -583,6 +642,9 @@ function Invoke-Guard([datetime]$now = (Get-Date).ToUniversalTime()) {
     requestSeenAt = Get-Prop $state 'requestSeenAt' $null
     savedDns      = Get-Prop $state 'savedDns' (New-Object psobject)
     focus         = Get-Prop $state 'focus' $null
+    appliedVersion = [int](Get-Prop $state 'appliedVersion' 0)
+    hostsHash     = Get-Prop $state 'hostsHash' $null
+    tamper        = @(Get-Prop $state 'tamper' @())
   }
 
   $wantOn = [bool](Get-Prop $settings 'enabled' $false)
@@ -617,15 +679,15 @@ function Invoke-Guard([datetime]$now = (Get-Date).ToUniversalTime()) {
         $settingsDirty = $true
       }
     }
-    if ($state.active) { Apply-Protection $state $settings }
+    if ($state.active) { Apply-Protection $state $settings ($state.appliedVersion -eq $Version) $now }
   } elseif ($wantOn) {
-    Apply-Protection $state $settings
+    Apply-Protection $state $settings $false $now
     $state.active = $true
     $state.requestSeenAt = $null
   }
 
   $session = Get-FocusSession $settings $state $now
-  Apply-Blocks $state $settings $session
+  Apply-Blocks $state $settings $session $now
 
   if ($settingsDirty) { Write-JsonFile $SettingsPath $settings }
   Write-JsonFile $StatePath $state
@@ -654,7 +716,7 @@ function Watch-Guard($ctx, [int]$seconds = 50) {
       if ($key -ne $lastKey) {
         $lastKey = $key
         $ctx.session = $session
-        Apply-Blocks $ctx.state $settings $session
+        Apply-Blocks $ctx.state $settings $session $now
         Write-JsonFile $StatePath $ctx.state
         Write-Status $ctx.state $session $now
       }
