@@ -11,6 +11,7 @@
 #      solo mientras dura la sesion. Funciona aunque la proteccion este apagada.
 #      Las sesiones estrictas se guardan en state.json y se cumplen hasta su fin
 #      (las pausas, de 30 min como maximo, alargan la sesion).
+#      En Chrome, Edge y Brave con URLBlocklist; en Firefox con WebsiteFilter.
 #      Ademas de los .exe de la lista, cierra los programas de las carpetas de
 #      juegos (p. ej. steamapps\common), salvo las excepciones (Wallpaper Engine).
 #   7. Repara el permiso de escritura de la carpeta "user" si falta.
@@ -26,7 +27,7 @@
 param([switch]$LibraryOnly)
 
 $ErrorActionPreference = 'Continue'
-$Version = 7
+$Version = 8
 $FocusMaxHours = 12
 $FocusMaxPauseMinutes = 31   # 30 min de la app + margen
 $WaitMinutes = 45
@@ -528,6 +529,25 @@ $FocusPolicyRoots = @(
   'HKLM:\SOFTWARE\Policies\BraveSoftware\Brave'
 )
 
+# Firefox tiene su propio filtro (WebsiteFilter, con patrones de coincidencia).
+# Lo lee al arrancar: un Firefox ya abierto solo queda frenado por el hosts.
+$FirefoxFilterRoot = 'HKLM:\SOFTWARE\Policies\Mozilla\Firefox\WebsiteFilter'
+
+# Lo que debe haber en cada clave de lista para la sesion (vacio = sin sesion).
+function Get-FocusPolicyLists($session) {
+  $block = @(); $allow = @()
+  if ($null -ne $session -and -not $session.paused) { $block = @($session.domains); $allow = @($session.allow) }
+  $lists = [ordered]@{}
+  foreach ($root in $FocusPolicyRoots) {
+    $lists[(Join-Path $root 'URLBlocklist')] = $block
+    $lists[(Join-Path $root 'URLAllowlist')] = $allow
+  }
+  # "*.dominio" tambien cubre el dominio sin subdominio.
+  $lists[(Join-Path $FirefoxFilterRoot 'Block')] = @($block | ForEach-Object { "*://*.$_/*" })
+  $lists[(Join-Path $FirefoxFilterRoot 'Exceptions')] = @($allow | ForEach-Object { "*://$_/*" })
+  return $lists
+}
+
 # Lista de bloqueo de los navegadores Chromium (muestra una pagina de "bloqueado").
 # Chrome, Edge y Brave solo releen sus politicas cuando Windows avisa de una
 # actualizacion de directivas (o cada ~15 min). Sin este aviso, un navegador ya
@@ -543,29 +563,25 @@ function Update-BrowserPolicies {
 
 function Set-FocusUrlPolicies($session) {
   $changed = $false
-  $block = @(); $allow = @()
-  if ($null -ne $session -and -not $session.paused) { $block = @($session.domains); $allow = @($session.allow) }
-  foreach ($root in $FocusPolicyRoots) {
-    foreach ($pair in @(@('URLBlocklist', $block), @('URLAllowlist', $allow))) {
-      $key = Join-Path $root $pair[0]
-      $want = @($pair[1])
-      try {
-        $cur = @()
-        if (Test-Path $key) {
-          $props = Get-ItemProperty -Path $key
-          $cur = @($props.PSObject.Properties | Where-Object { $_.Name -match '^\d+$' } | Sort-Object { [int]$_.Name } | ForEach-Object { [string]$_.Value })
+  $lists = Get-FocusPolicyLists $session
+  foreach ($key in @($lists.Keys)) {
+    $want = @($lists[$key])
+    try {
+      $cur = @()
+      if (Test-Path $key) {
+        $props = Get-ItemProperty -Path $key
+        $cur = @($props.PSObject.Properties | Where-Object { $_.Name -match '^\d+$' } | Sort-Object { [int]$_.Name } | ForEach-Object { [string]$_.Value })
+      }
+      if (($cur -join '|') -eq ($want -join '|')) { continue }
+      $changed = $true
+      if (Test-Path $key) { Remove-Item -Path $key -Recurse -Force }
+      if ($want.Count -gt 0) {
+        New-Item -Path $key -Force | Out-Null
+        for ($i = 0; $i -lt $want.Count; $i++) {
+          New-ItemProperty -Path $key -Name ([string]($i + 1)) -Value $want[$i] -PropertyType String -Force | Out-Null
         }
-        if (($cur -join '|') -eq ($want -join '|')) { continue }
-        $changed = $true
-        if (Test-Path $key) { Remove-Item -Path $key -Recurse -Force }
-        if ($want.Count -gt 0) {
-          New-Item -Path $key -Force | Out-Null
-          for ($i = 0; $i -lt $want.Count; $i++) {
-            New-ItemProperty -Path $key -Name ([string]($i + 1)) -Value $want[$i] -PropertyType String -Force | Out-Null
-          }
-        }
-      } catch { $Errors.Add("politica $($pair[0]): $_") }
-    }
+      }
+    } catch { $Errors.Add("politica $(Split-Path -Leaf $key): $_") }
   }
   if ($changed) { Update-BrowserPolicies }
 }

@@ -91,8 +91,8 @@ class AppState extends ChangeNotifier {
   static const _kCustom = 'custom_domains';
   static const _kDisableReq = 'disable_requested_at';
   static const _kRelapses = 'relapses';
-  static const _kContactName = 'contact_name';
-  static const _kContactPhone = 'contact_phone';
+  /// Versiones anteriores guardaban un contacto de confianza: se borra al abrir.
+  static const _kOldContact = ['contact_name', 'contact_phone'];
   static const _kAppLock = 'app_lock';
   static const _kKeywords = 'guard_keywords';
   static const _kBlockedApps = 'guard_apps';
@@ -138,8 +138,6 @@ class AppState extends ChangeNotifier {
   DateTime? disableRequestedAt;
   BlockerStatus status = BlockerStatus.unknown;
   DateTime now = DateTime.now();
-  String contactName = '';
-  String contactPhone = '';
   bool appLockEnabled = false;
 
   /// Palabras extra que el escudo avanzado bloquea.
@@ -249,8 +247,9 @@ class AppState extends ChangeNotifier {
     _prefs.remove(_kReason);
     letter = _prefs.getString(_kLetter) ?? '';
     customDomains = _prefs.getStringList(_kCustom) ?? [];
-    contactName = _prefs.getString(_kContactName) ?? '';
-    contactPhone = _prefs.getString(_kContactPhone) ?? '';
+    for (final k in _kOldContact) {
+      _prefs.remove(k);
+    }
     appLockEnabled = _prefs.getBool(_kAppLock) ?? false;
     customKeywords = _prefs.getStringList(_kKeywords) ?? [];
     nightStart = _prefs.getInt(_kNightStart) ?? 23 * 60;
@@ -404,18 +403,6 @@ class AppState extends ChangeNotifier {
     await blocker.updateWidget(streakStart);
     notifyListeners();
     unawaited(_syncReminders());
-  }
-
-  // ---------------- Contacto de emergencia ----------------
-
-  bool get hasContact => contactPhone.trim().isNotEmpty;
-
-  Future<void> setEmergencyContact(String name, String phone) async {
-    contactName = name.trim();
-    contactPhone = phone.trim();
-    await _prefs.setString(_kContactName, contactName);
-    await _prefs.setString(_kContactPhone, contactPhone);
-    notifyListeners();
   }
 
   // ---------------- Bloqueo de la app ----------------

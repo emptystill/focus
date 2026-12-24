@@ -48,7 +48,6 @@ Para llevar tu racha del teléfono al PC (o al revés): **Ajustes › Copia de s
 | **Modo SOS** | Respiración guiada, tu carta y tus razones, una frase y acciones concretas para cortar el impulso. |
 | **Mis razones** | Hasta 7 razones con tus palabras (una distinta cada día en Inicio, todas en el SOS) y una carta a ti mismo para leer en el momento de la tentación. |
 | **Aviso al bloquear** | Notificación "Focus te protegió" con botón directo al SOS (máximo una cada 3 min). |
-| **Contacto de confianza** | WhatsApp, llamada o SMS con un toque desde el SOS, con un mensaje ya escrito. |
 | **Huella / PIN** | Bloquea la app al abrirla y tras 30 s en segundo plano. |
 | **Widget** | Días limpios y estado de la protección en la pantalla de inicio. |
 | **Escudo avanzado** (accesibilidad) | Detecta búsquedas explícitas en cualquier app, bloquea apps (siempre o en horario nocturno) e impide quitar la VPN, el escudo o desinstalar Focus sin la espera de 45 min. |

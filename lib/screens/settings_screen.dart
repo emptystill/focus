@@ -22,26 +22,7 @@ class SettingsScreen extends StatelessWidget {
           body: ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
             children: [
-              _section(theme, 'Contacto de confianza'),
-              Card(
-                child: ListTile(
-                  leading: const Icon(Icons.support_agent),
-                  title: Text(state.hasContact
-                      ? state.contactName.isEmpty
-                          ? state.contactPhone
-                          : state.contactName
-                      : 'Añadir contacto'),
-                  subtitle: Text(
-                    state.hasContact
-                        ? state.contactPhone
-                        : 'Alguien a quien escribir o llamar con un toque desde el modo SOS.',
-                  ),
-                  trailing: const Icon(Icons.edit_outlined),
-                  onTap: () => editEmergencyContact(context, state),
-                ),
-              ),
               if (state.blocker.canRemind) ...[
-                const SizedBox(height: 16),
                 _section(theme, 'Recordatorios'),
                 Card(
                   child: Column(
@@ -279,43 +260,6 @@ class SettingsScreen extends StatelessWidget {
         .authenticate(enable ? 'Confirma para activar el bloqueo' : 'Confirma para quitar el bloqueo');
     if (ok) await state.setAppLock(enable);
   }
-}
-
-/// Diálogo para editar el contacto de confianza (se usa también desde el SOS).
-Future<void> editEmergencyContact(BuildContext context, AppState state) async {
-  final name = TextEditingController(text: state.contactName);
-  final phone = TextEditingController(text: state.contactPhone);
-  final saved = await showDialog<bool>(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      title: const Text('Contacto de confianza'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          TextField(
-            controller: name,
-            textCapitalization: TextCapitalization.words,
-            decoration: const InputDecoration(labelText: 'Nombre'),
-          ),
-          const SizedBox(height: 8),
-          TextField(
-            controller: phone,
-            keyboardType: TextInputType.phone,
-            decoration: const InputDecoration(
-              labelText: 'Teléfono con código de país',
-              hintText: '+52 55 1234 5678',
-              helperText: 'El código de país es necesario para WhatsApp.',
-            ),
-          ),
-        ],
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
-        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Guardar')),
-      ],
-    ),
-  );
-  if (saved == true) await state.setEmergencyContact(name.text, phone.text);
 }
 
 /// Recordatorio diario: tocar la fila cambia la hora; el interruptor lo activa.

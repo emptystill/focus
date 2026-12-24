@@ -23,7 +23,7 @@ class FocusGroup {
   final String title;
   final String subtitle;
 
-  /// Sitios bloqueados (incluye sus subdominios en Chrome, Edge y Brave).
+  /// Sitios bloqueados (incluye sus subdominios en Chrome, Edge, Brave y Firefox).
   final List<String> domains;
 
   /// Excepciones dentro de esos sitios (p. ej. YouTube Music).

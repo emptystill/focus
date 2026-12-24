@@ -5,7 +5,6 @@ import '../state/app_state.dart';
 import '../theme.dart';
 import 'checkin.dart';
 import 'reasons_screen.dart';
-import 'settings_screen.dart';
 
 /// Abre el SOS y, si el usuario supera la tentación, lo celebra.
 Future<void> openSos(BuildContext context, AppState state, {String? blockedMessage}) async {
@@ -49,71 +48,6 @@ class _SosScreenState extends State<SosScreen> with SingleTickerProviderStateMix
   void dispose() {
     _breath.dispose();
     super.dispose();
-  }
-
-  static const _helpMessage =
-      'Hola, estoy pasando un momento difícil y me vendría bien hablar un rato. ¿Tienes un minuto?';
-
-  Widget _contactCard(ThemeData theme) {
-    final s = widget.state;
-    if (!s.blocker.canContact) return const SizedBox.shrink();
-    if (!s.hasContact) {
-      return Card(
-        child: ListTile(
-          leading: const Icon(Icons.person_add_alt),
-          title: const Text('Añade un contacto de confianza'),
-          subtitle: const Text('Hablar con alguien es de lo que más ayuda en este momento.'),
-          onTap: () async {
-            await editEmergencyContact(context, s);
-            if (mounted) setState(() {});
-          },
-        ),
-      );
-    }
-    final name = s.contactName.isEmpty ? 'tu contacto' : s.contactName;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Habla con $name', style: theme.textTheme.titleSmall),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                FilledButton.tonalIcon(
-                  icon: const Icon(Icons.chat),
-                  label: const Text('WhatsApp'),
-                  onPressed: () => _contact('whatsapp'),
-                ),
-                FilledButton.tonalIcon(
-                  icon: const Icon(Icons.call),
-                  label: const Text('Llamar'),
-                  onPressed: () => _contact('call'),
-                ),
-                if (s.blocker.isSupported)
-                  FilledButton.tonalIcon(
-                    icon: const Icon(Icons.sms_outlined),
-                    label: const Text('SMS'),
-                    onPressed: () => _contact('sms'),
-                  ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Future<void> _contact(String type) async {
-    final ok = await widget.state.blocker.contact(type, widget.state.contactPhone, _helpMessage);
-    if (!ok && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No se pudo abrir. Revisa el número en Ajustes.')),
-      );
-    }
   }
 
   @override
@@ -251,7 +185,6 @@ class _SosScreenState extends State<SosScreen> with SingleTickerProviderStateMix
             ),
           ),
           const SizedBox(height: 8),
-          _contactCard(theme),
           const SizedBox(height: 12),
           if (widget.state.blocker.isSupported)
             FilledButton.tonalIcon(

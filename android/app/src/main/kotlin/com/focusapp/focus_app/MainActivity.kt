@@ -199,14 +199,6 @@ class MainActivity : FlutterActivity() {
                     result.success(true)
                 }
 
-                "contact" -> result.success(
-                    openContact(
-                        call.argument<String>("type") ?: "",
-                        call.argument<String>("phone") ?: "",
-                        call.argument<String>("message") ?: "",
-                    ),
-                )
-
                 "canAuthenticate" -> result.success(canAuthenticate())
 
                 "authenticate" -> authenticate(call.argument<String>("reason") ?: "Desbloquea Focus", result)
@@ -240,26 +232,6 @@ class MainActivity : FlutterActivity() {
     }
 
     // ---------- Contacto de emergencia ----------
-
-    private fun openContact(type: String, phone: String, message: String): Boolean {
-        val digits = phone.filter { it.isDigit() || it == '+' }
-        if (digits.isEmpty()) return false
-        val intent = when (type) {
-            "call" -> Intent(Intent.ACTION_DIAL, Uri.parse("tel:$digits"))
-            "sms" -> Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:$digits")).putExtra("sms_body", message)
-            "whatsapp" -> Intent(
-                Intent.ACTION_VIEW,
-                Uri.parse("https://wa.me/${digits.removePrefix("+")}?text=${Uri.encode(message)}"),
-            )
-            else -> return false
-        }
-        return try {
-            startActivity(intent)
-            true
-        } catch (_: Exception) {
-            false
-        }
-    }
 
     // ---------- Bloqueo con huella / PIN ----------
 

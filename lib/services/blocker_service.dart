@@ -321,26 +321,6 @@ class BlockerService {
   Future<void> updateWidget(DateTime streakStart) =>
       _safe(() => _channel.invokeMethod<bool>('updateWidget', {'streakStart': streakStart.millisecondsSinceEpoch}));
 
-  // ---------- Contacto de emergencia ----------
-
-  /// type: 'call' | 'sms' | 'whatsapp'
-  Future<bool> contact(String type, String phone, String message) async {
-    if (isWindows) {
-      final digits = phone.replaceAll(RegExp(r'[^0-9]'), '');
-      if (digits.isEmpty) return false;
-      return switch (type) {
-        'whatsapp' => WindowsProtection.openUrl('https://wa.me/$digits?text=${Uri.encodeComponent(message)}'),
-        'call' => WindowsProtection.openUrl('tel:+$digits'),
-        _ => Future.value(false),
-      };
-    }
-    return await _safe(() => _channel.invokeMethod<bool>('contact', {'type': type, 'phone': phone, 'message': message})) ??
-        false;
-  }
-
-  /// Contacto disponible en esta plataforma (Windows: WhatsApp y llamada vía Enlace Móvil).
-  bool get canContact => isSupported || isWindows;
-
   // ---------- Bloqueo con huella / PIN ----------
 
   Future<bool> canAuthenticate() async {

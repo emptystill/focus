@@ -55,7 +55,7 @@ const List<(String, String)> kUrgeActions = [
   ('🚶', 'Sal de la habitación o sal a caminar 10 minutos'),
   ('💪', 'Haz 20 flexiones o sentadillas ahora mismo'),
   ('🚿', 'Date una ducha con agua fría'),
-  ('📞', 'Escribe o llama a alguien de confianza'),
+  ('🎧', 'Pon una canción que te guste y muévete mientras suena'),
   ('💧', 'Bebe un vaso de agua despacio'),
   ('📵', 'Deja el móvil en otra habitación y cambia de actividad'),
   ('📝', 'Escribe qué sientes ahora y qué lo provocó'),
