@@ -14,6 +14,7 @@ class BootReceiver : BroadcastReceiver() {
         // Los recordatorios se pierden al reiniciar: se vuelven a programar.
         Reminders.scheduleAll(context)
         DisableNotice.refresh(context)
+        UpdateCheck.schedule(context)
 
         val enabled = context
             .getSharedPreferences(BlockerVpnService.PREFS, Context.MODE_PRIVATE)

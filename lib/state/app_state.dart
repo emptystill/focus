@@ -117,6 +117,7 @@ class AppState extends ChangeNotifier {
     unawaited(state._syncGuard());
     unawaited(state.refreshInsights());
     unawaited(state._autoCheckUpdates());
+    unawaited(state.blocker.setUpdateCheck(state.autoUpdateCheck));
     // En Windows Focus vive días en la bandeja: se vuelve a mirar cada tanto.
     state._updateTimer = Timer.periodic(const Duration(hours: 1), (_) => state._autoCheckUpdates());
     return state;
@@ -185,6 +186,7 @@ class AppState extends ChangeNotifier {
   Future<void> setAutoUpdateCheck(bool value) async {
     await _prefs.setBool(_kUpdateAuto, value);
     notifyListeners();
+    unawaited(blocker.setUpdateCheck(value));
     if (value) unawaited(_autoCheckUpdates());
   }
 
@@ -193,10 +195,26 @@ class AppState extends ChangeNotifier {
     final last = DateTime.tryParse(_prefs.getString(_kUpdateChecked) ?? '');
     if (last != null && DateTime.now().difference(last) < _updateEvery) return;
     try {
-      await checkForUpdates();
+      final info = await checkForUpdates();
+      if (info != null) await _notifyUpdate(info);
     } catch (_) {
       // Sin conexión: se intentará más tarde.
     }
+  }
+
+  static const _kUpdateNotified = 'update_notified';
+
+  /// Windows: aviso de versión nueva, una sola vez por versión. (En Android lo
+  /// hace una alarma del sistema aunque la app esté cerrada: UpdateCheck.kt.)
+  Future<void> _notifyUpdate(UpdateInfo info) async {
+    if (!blocker.isWindows || _prefs.getString(_kUpdateNotified) == info.version) return;
+    await _prefs.setString(_kUpdateNotified, info.version);
+    await blocker.showAlert(
+      9810,
+      '⬆️ Nueva versión de Focus',
+      'La versión ${info.version} ya está disponible. Toca para actualizar.',
+      action: 'update',
+    );
   }
 
   /// Consulta GitHub. Lanza excepción si no hay conexión.
@@ -691,6 +709,7 @@ class AppState extends ChangeNotifier {
     'focus_session',
     _kTamperSeen,
     _kStaleNotified,
+    _kUpdateNotified,
   };
 
   DateTime? get lastBackup {

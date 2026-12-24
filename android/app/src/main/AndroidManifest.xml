@@ -88,6 +88,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".UpdateCheckReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".StreakWidget"
             android:exported="false">
             <intent-filter>

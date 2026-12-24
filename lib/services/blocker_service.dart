@@ -200,9 +200,16 @@ class BlockerService {
         }));
   }
 
-  /// Windows: notificación inmediata (p. ej. aviso de manipulación).
-  Future<void> showAlert(int id, String title, String body) async {
-    if (isWindows) await _notifier.show(id, title, body, 'protection');
+  /// Windows: notificación inmediata. Al tocarla se abre [action] (p. ej. 'protection').
+  Future<void> showAlert(int id, String title, String body, {String action = 'protection'}) async {
+    if (isWindows) await _notifier.show(id, title, body, action);
+  }
+
+  /// Android: revisión en segundo plano de versiones nuevas (cada ~12 h).
+  /// En Windows la hace la app, que vive en la bandeja.
+  Future<void> setUpdateCheck(bool enabled) async {
+    if (isWindows || !isSupported) return;
+    await _safe(() => _channel.invokeMethod<bool>('setUpdateCheck', {'enabled': enabled}));
   }
 
   // ---------- Acciones desde notificaciones ----------
