@@ -14,7 +14,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * Aviso de versión nueva. Cada ~12 h (alarma inexacta, sin gastar batería)
+ * Aviso de versión nueva. Cada ~3 h (alarma inexacta, sin gastar batería)
  * consulta la API pública de GitHub y, si hay una versión más nueva que la
  * instalada, muestra una notificación una sola vez por versión.
  * No se envía ningún dato de la persona.
@@ -48,7 +48,7 @@ object UpdateCheck {
         am.setInexactRepeating(
             AlarmManager.RTC,
             System.currentTimeMillis() + AlarmManager.INTERVAL_HOUR,
-            AlarmManager.INTERVAL_HALF_DAY,
+            3 * AlarmManager.INTERVAL_HOUR,
             pi,
         )
     }

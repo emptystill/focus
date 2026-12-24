@@ -181,7 +181,8 @@ class AppState extends ChangeNotifier {
   UpdateInfo? update;
   bool get autoUpdateCheck => _prefs.getBool(_kUpdateAuto) ?? true;
   Timer? _updateTimer;
-  static const _updateEvery = Duration(hours: 12);
+  /// Cada cuánto se consulta GitHub (la API pública permite 60 consultas por hora).
+  static const _updateEvery = Duration(hours: 2);
 
   Future<void> setAutoUpdateCheck(bool value) async {
     await _prefs.setBool(_kUpdateAuto, value);

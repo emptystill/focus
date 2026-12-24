@@ -157,7 +157,7 @@ class SettingsScreen extends StatelessWidget {
                       SwitchListTile(
                         secondary: const Icon(Icons.autorenew),
                         title: const Text('Avisarme de versiones nuevas'),
-                        subtitle: const Text('Focus revisa GitHub cada 12 horas. No se envía ningún dato tuyo.'),
+                        subtitle: const Text('Focus revisa GitHub cada pocas horas y te avisa si hay una versión nueva. No se envía ningún dato tuyo.'),
                         value: state.autoUpdateCheck,
                         onChanged: state.setAutoUpdateCheck,
                       ),

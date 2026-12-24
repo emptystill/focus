@@ -58,7 +58,7 @@ Para llevar tu racha del teléfono al PC (o al revés): **Ajustes › Copia de s
 | **Copia de seguridad** | Ajustes › Copia de seguridad: un archivo `.focus` cifrado con todo Focus y Mi Rutina (con fotos). Restaurar nunca baja la protección: palabras, dominios y apps bloqueadas se suman a las actuales. |
 | **Progreso** | Estadísticas, hitos e historial de recaídas con sus detonantes. Las recaídas se registran sin culpa. |
 | **Resumen semanal** | Los domingos a las 19:00: tu racha, los 7 días de la semana, tentaciones superadas, recaídas, compromisos y revisiones, ánimo medio, entrenos o tiempo de concentración, comparados con la semana anterior, y tu detonante de la semana. También en Progreso. |
-| **Aviso de versión nueva** | Notificación cuando sale una versión nueva (Android revisa cada ~12 h aunque la app esté cerrada; Windows, desde la bandeja). Una sola vez por versión; se apaga con *Buscar actualizaciones automáticamente*. |
+| **Aviso de versión nueva** | Notificación cuando sale una versión nueva (Android revisa cada ~3 h aunque la app esté cerrada; Windows, cada 2 h desde la bandeja). Una sola vez por versión; se apaga con *Buscar actualizaciones automáticamente*. |
 | **Modo concentración** (pestaña Enfoque) | Igual que en Windows: tiempo fijo, Pomodoro o sin límite, sesiones estrictas y pausa para emergencias. Bloquea las apps de cada grupo y **cualquier app que el teléfono marque como juego** (escudo de accesibilidad) y los sitios (VPN de la protección; en los navegadores conocidos, también sin ella). Sigue aunque cierres Focus: una notificación muestra la cuenta atrás y pasa sola a los descansos. YouTube Music sigue permitido. |
 
 ### Windows
@@ -72,7 +72,7 @@ Para llevar tu racha del teléfono al PC (o al revés): **Ajustes › Copia de s
 ## Privacidad
 
 - No hay cuentas ni servidores de Focus. Todo se guarda en tu dispositivo.
-- Para buscar actualizaciones, Focus consulta la página pública de versiones en GitHub cada 12 horas (se puede apagar en Ajustes). No envía ningún dato tuyo.
+- Para buscar actualizaciones, Focus consulta la página pública de versiones en GitHub cada 2 o 3 horas (se puede apagar en Ajustes). No envía ningún dato tuyo.
 - Para filtrar, las consultas DNS (los nombres de los sitios que visitas, no su contenido) van a [CleanBrowsing](https://cleanbrowsing.org/) (filtro "Adult") y, de respaldo, a Cloudflare 1.1.1.3. Son servicios gratuitos de terceros con sus propias políticas de privacidad.
 - Las palabras clave que añades al escudo se guardan ocultas: la app no permite verlas, editarlas ni borrarlas.
 
