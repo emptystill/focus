@@ -4,6 +4,7 @@ import '../state/app_state.dart';
 import '../state/insights.dart';
 import '../utils/format.dart';
 import '../widgets/bar_chart.dart';
+import 'weekly_screen.dart';
 
 class ProgressScreen extends StatelessWidget {
   const ProgressScreen({super.key, required this.state});
@@ -34,6 +35,16 @@ class ProgressScreen extends StatelessWidget {
               _Stat(icon: Icons.bolt, label: 'Tentaciones superadas', value: '${state.urgesDefeated}'),
               _Stat(icon: Icons.block, label: 'Bloqueos', value: '${state.status.blockedCount}'),
             ],
+          ),
+          const SizedBox(height: 8),
+          Card(
+            child: ListTile(
+              leading: const Text('📊', style: TextStyle(fontSize: 24)),
+              title: const Text('Resumen de la semana'),
+              subtitle: const Text('Tu racha, tentaciones superadas y revisiones, comparadas con la semana pasada.'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => WeeklyScreen(state: state))),
+            ),
           ),
           const SizedBox(height: 24),
           Text('Hitos', style: theme.textTheme.titleMedium),

@@ -13,6 +13,7 @@ import '../services/updater.dart';
 import 'body.dart';
 import 'focus_controller.dart';
 import 'insights.dart';
+import 'weekly.dart';
 
 /// Hitos de la racha, en días.
 const List<int> kMilestones = [1, 3, 7, 14, 21, 30, 60, 90, 180, 365];
@@ -170,6 +171,9 @@ class AppState extends ChangeNotifier {
   /// Aviso al cumplir cada logro de la racha (12 h, 1 día, 1 semana…).
   bool milestonesOn = true;
 
+  /// Resumen semanal: aviso los domingos a las 19:00.
+  bool weeklyOn = true;
+
   // ---------------- Actualizaciones ----------------
 
   /// Versión nueva disponible en GitHub (null = al día o sin comprobar).
@@ -229,6 +233,7 @@ class AppState extends ChangeNotifier {
     motivationOn = true;
     motivationPerDay = 2;
     milestonesOn = true;
+    weeklyOn = true;
     final start = _prefs.getString(_kStreakStart);
     if (start == null) {
       streakStart = DateTime.now();
@@ -282,6 +287,7 @@ class AppState extends ChangeNotifier {
         motivationOn = r['motivationOn'] as bool? ?? true;
         motivationPerDay = ((r['motivationPerDay'] as num?)?.toInt() ?? 2).clamp(1, 3);
         milestonesOn = r['milestonesOn'] as bool? ?? true;
+        weeklyOn = r['weeklyOn'] as bool? ?? true;
       } catch (_) {}
     }
     final appsRaw = _prefs.getString(_kBlockedApps);
@@ -467,6 +473,19 @@ class AppState extends ChangeNotifier {
     if (changed) notifyListeners();
     if (blocker.isWindows) await _checkGuardAlerts(s);
   }
+
+  // ---------------- Resumen semanal ----------------
+
+  WeeklySummary get weekly => WeeklySummary.compute(
+        now: DateTime.now(),
+        streakStart: streakStart,
+        relapses: [for (final r in relapses) (date: r.date, triggers: r.triggers)],
+        urges: urgeEvents,
+        checkIns: checkIns,
+        blocks: blockLog,
+        focusHistory: focus.history,
+        workoutDates: body?.workoutDates ?? const [],
+      );
 
   // ---------------- Avisos de manipulación (Windows) ----------------
 
@@ -795,6 +814,7 @@ class AppState extends ChangeNotifier {
     bool? motivation,
     int? perDay,
     bool? milestones,
+    bool? weekly,
   }) async {
     morningReminder = morningOn ?? morningReminder;
     morningAt = morning ?? morningAt;
@@ -804,6 +824,7 @@ class AppState extends ChangeNotifier {
     motivationOn = motivation ?? motivationOn;
     motivationPerDay = (perDay ?? motivationPerDay).clamp(1, 3);
     milestonesOn = milestones ?? milestonesOn;
+    weeklyOn = weekly ?? weeklyOn;
     await _prefs.setString(
       _kReminders,
       jsonEncode({
@@ -815,6 +836,7 @@ class AppState extends ChangeNotifier {
         'motivationOn': motivationOn,
         'motivationPerDay': motivationPerDay,
         'milestonesOn': milestonesOn,
+        'weeklyOn': weeklyOn,
       }),
     );
     notifyListeners();
@@ -862,10 +884,21 @@ class AppState extends ChangeNotifier {
           'minute': minutes % 60,
           'title': '⚠️ Se acerca una hora difícil',
           'text': '${slot.label} suelen ser complicados para ti. Ten un plan: sal, '
-              'habla con alguien o abre el SOS.',
+              'muévete o abre el SOS.',
           'action': 'sos',
         });
       }
+    }
+    if (weeklyOn) {
+      list.add({
+        'id': 20,
+        'weekday': 7,
+        'hour': 19,
+        'minute': 0,
+        'title': '📊 Tu semana en Focus',
+        'text': 'Mira cómo te fue estos 7 días y qué puedes mejorar la próxima semana.',
+        'action': 'weekly',
+      });
     }
     if (motivationOn) {
       final quotes = [

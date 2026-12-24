@@ -72,6 +72,13 @@ class SettingsScreen extends StatelessWidget {
                           ),
                         ),
                       SwitchListTile(
+                        secondary: const Text('📊', style: TextStyle(fontSize: 22)),
+                        title: const Text('Resumen semanal'),
+                        subtitle: const Text('Los domingos a las 19:00, cómo te fue en la semana.'),
+                        value: state.weeklyOn,
+                        onChanged: (v) => state.setReminders(weekly: v),
+                      ),
+                      SwitchListTile(
                         secondary: const Text('🏆', style: TextStyle(fontSize: 22)),
                         title: const Text('Logros de racha'),
                         subtitle: const Text('Te avisa al cumplir 12 horas, 1 día, 1 semana, 1 mes…'),

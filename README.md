@@ -57,6 +57,7 @@ Para llevar tu racha del teléfono al PC (o al revés): **Ajustes › Copia de s
 | **Cuerpo** (Mi Rutina integrada) | Rutinas de gimnasio, modo Entrenar, nutrición, medidas y fotos. Focus lee tus entrenamientos, agua y proteína: racha física en Inicio, "entrena ahora" en el SOS, actividad en la revisión nocturna y el efecto del ejercicio en tus ganas. |
 | **Copia de seguridad** | Ajustes › Copia de seguridad: un archivo `.focus` cifrado con todo Focus y Mi Rutina (con fotos). Restaurar nunca baja la protección: palabras, dominios y apps bloqueadas se suman a las actuales. |
 | **Progreso** | Estadísticas, hitos e historial de recaídas con sus detonantes. Las recaídas se registran sin culpa. |
+| **Resumen semanal** | Los domingos a las 19:00: tu racha, los 7 días de la semana, tentaciones superadas, recaídas, compromisos y revisiones, ánimo medio, entrenos o tiempo de concentración, comparados con la semana anterior, y tu detonante de la semana. También en Progreso. |
 
 ### Windows
 

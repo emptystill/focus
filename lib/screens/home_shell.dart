@@ -11,6 +11,7 @@ import 'body_screen.dart';
 import 'checkin.dart';
 import 'focus_screen.dart';
 import 'sos_screen.dart';
+import 'weekly_screen.dart';
 
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key, required this.state});
@@ -103,6 +104,16 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       }
       return;
     }
+    if (action == 'weekly') {
+      Navigator.of(context).popUntil((r) => r.isFirst);
+      setState(() => _index = 2);
+      if (_locked) {
+        _pendingCheckIn = action; // se abre al desbloquear
+      } else {
+        _openCheckIn(action);
+      }
+      return;
+    }
     if (action == 'focus') {
       Navigator.of(context).popUntil((r) => r.isFirst);
       if (state.blocker.isWindows) setState(() => _index = 3);
@@ -160,7 +171,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   }
 
   void _openCheckIn(String action) {
-    if (action == 'checkin_morning') {
+    if (action == 'weekly') {
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => WeeklyScreen(state: state)));
+    } else if (action == 'checkin_morning') {
       showMorningCheckIn(context, state);
     } else {
       showEveningCheckIn(context, state);
