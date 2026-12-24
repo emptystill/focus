@@ -67,6 +67,14 @@ void main() {
     expect(until.difference(DateTime.now()).inMinutes, inInclusiveRange(9, 10));
   });
 
+  test('alarma al terminar: activada por defecto y se puede apagar', () async {
+    expect(focus.alarmOnEnd, isTrue);
+    await focus.start(mode: FocusMode.timer, minutes: 25);
+    expect(focus.nativePayload()!['alarm'], isTrue);
+    await focus.setAlarmOnEnd(false);
+    expect(focus.nativePayload()!['alarm'], isFalse);
+  });
+
   test('Android: sin límite y sin el grupo de juegos', () async {
     await focus.setGroup('games', false);
     await focus.start(mode: FocusMode.open);

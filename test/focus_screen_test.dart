@@ -21,7 +21,9 @@ void main() {
     await tester.tap(find.text('Pomodoro'));
     await tester.pump();
     expect(find.text('4 bloques'), findsOneWidget);
-    await tester.drag(find.byType(ListView), const Offset(0, -2000));
+    await tester.scrollUntilVisible(find.text('Alarma al terminar'), 300, scrollable: find.byType(Scrollable).first);
+    expect(find.text('Alarma al terminar'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Empezar'), 300, scrollable: find.byType(Scrollable).first);
     await tester.pump();
     expect(find.text('Empezar'), findsOneWidget);
 

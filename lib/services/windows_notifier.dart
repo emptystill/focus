@@ -66,6 +66,13 @@ class WindowsNotifier {
     } catch (_) {}
   }
 
+  /// Fin de la sesión: modo alarma (se queda en pantalla) con el sonido de alarma en bucle.
+  static final _alarm = WindowsNotificationDetails(
+    scenario: WindowsNotificationScenario.alarm,
+    audio: WindowsNotificationAudio.preset(sound: WindowsNotificationSound.alarm1, shouldLoop: true),
+    actions: const [WindowsAction(content: 'Detener', arguments: 'focus')],
+  );
+
   String _remindersJson = '[]';
   DateTime? _openFrom;
   List<String> _notice = const [];
@@ -101,7 +108,8 @@ class WindowsNotifier {
       }
       final now = DateTime.now();
       final soon = now.add(const Duration(minutes: 1));
-      Future<void> at(int id, DateTime when, String? title, String? body, String? payload) async {
+      Future<void> at(int id, DateTime when, String? title, String? body, String? payload,
+          {WindowsNotificationDetails? details}) async {
         if (!when.isAfter(soon)) return;
         await _plugin.zonedSchedule(
           id: id,
@@ -109,6 +117,7 @@ class WindowsNotifier {
           body: body,
           scheduledDate: tz.TZDateTime.from(when, tz.UTC),
           payload: payload,
+          notificationDetails: details,
         );
       }
 
@@ -148,7 +157,7 @@ class WindowsNotifier {
 
       for (var i = 0; i < _focus.length && i < 50; i++) {
         final n = _focus[i];
-        await at(9500 + i, n.at, n.title, n.body, 'focus');
+        await at(9500 + i, n.at, n.title, n.body, 'focus', details: n.alarm ? _alarm : null);
       }
 
       final openFrom = _openFrom;
@@ -166,9 +175,12 @@ class WindowsNotifier {
 
 /// Un aviso programado del modo concentración.
 class FocusNotice {
-  const FocusNotice(this.at, this.title, this.body);
+  const FocusNotice(this.at, this.title, this.body, {this.alarm = false});
 
   final DateTime at;
   final String title;
   final String body;
+
+  /// Suena la alarma del sistema en bucle hasta detenerla (fin de la sesión).
+  final bool alarm;
 }

@@ -146,6 +146,19 @@ class FocusController extends ChangeNotifier {
   static const _kHistory = 'focus_history';
   static const _kLast = 'focus_last';
   static const _kMini = 'focus_mini';
+  static const _kAlarm = 'focus_alarm';
+
+  /// Sonar una alarma al terminar la sesión (Windows y Android).
+  bool get alarmOnEnd => _prefs.getBool(_kAlarm) ?? true;
+
+  Future<void> setAlarmOnEnd(bool value) async {
+    await _prefs.setBool(_kAlarm, value);
+    notifyListeners();
+    if (session != null) {
+      await _syncGuard();
+      await _syncNotices();
+    }
+  }
 
   /// Abrir el temporizador flotante al empezar una sesión.
   bool get miniOnStart => _prefs.getBool(_kMini) ?? true;
@@ -631,6 +644,7 @@ class FocusController extends ChangeNotifier {
       'allow': s.allow,
       'packages': s.packages,
       'games': s.games,
+      'alarm': alarmOnEnd,
       if (s.pausedAt != null)
         'pausedUntil': (s.pausedUntil ?? now.add(const Duration(hours: 12))).millisecondsSinceEpoch,
     };
@@ -665,7 +679,8 @@ class FocusController extends ChangeNotifier {
           if (p.end == null) continue;
           final last = i == s.phases.length - 1;
           if (p.work && last) {
-            list.add(FocusNotice(p.end!, '🎉 ¡Sesión completada!', 'Buen trabajo. Tómate un respiro: te lo ganaste.'));
+            list.add(FocusNotice(p.end!, '🎉 ¡Sesión completada!', 'Buen trabajo. Tómate un respiro: te lo ganaste.',
+                alarm: alarmOnEnd));
           } else if (p.work) {
             final next = s.phases[i + 1];
             final mins = next.end!.difference(next.start).inMinutes;

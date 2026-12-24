@@ -235,6 +235,16 @@ class _FocusScreenState extends State<FocusScreen> {
             onChanged: focus.setMiniOnStart,
           ),
         ),
+      Card(
+        child: SwitchListTile(
+          secondary: const Icon(Icons.alarm),
+          title: const Text('Alarma al terminar'),
+          subtitle: const Text('Suena la alarma cuando se acaba el tiempo, hasta que la detengas. '
+              'En Pomodoro, los descansos avisan con un sonido normal.'),
+          value: focus.alarmOnEnd,
+          onChanged: focus.setAlarmOnEnd,
+        ),
+      ),
       const SizedBox(height: 16),
       _label(theme, 'Qué bloquear'),
       Card(

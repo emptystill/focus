@@ -9,6 +9,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.media.AudioAttributes
+import android.media.RingtoneManager
 import android.os.Build
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -32,6 +34,9 @@ object FocusMode {
     private const val CHANNEL = "focus_session"
     private const val NOTIF_ID = 5001
     private const val DONE_ID = 5002
+    private const val ALARM_CHANNEL = "focus_alarm"
+    private const val ALARM_TIMEOUT_MS = 60_000L
+    const val ACTION_STOP_ALARM = "com.focusapp.focus_app.STOP_FOCUS_ALARM"
 
     /** Una pausa "hasta que la reanudes" llega como 12 h: no se muestra cuenta atrás. */
     private const val OPEN_PAUSE_MS = 6 * 60 * 60 * 1000L
@@ -55,6 +60,7 @@ object FocusMode {
         val allow: Set<String>,
         val packages: Set<String>,
         val games: Boolean,
+        val alarm: Boolean,
     )
 
     @Volatile private var session: Session? = null
@@ -77,7 +83,10 @@ object FocusMode {
                 longArrayOf(x.getLong("s"), x.optLong("e", -1L))
             }
             if (windows.isEmpty()) return null
-            Session(windows, o.optLong("pausedUntil", 0L), set("domains"), set("allow"), set("packages"), o.optBoolean("games"))
+            Session(
+                windows, o.optLong("pausedUntil", 0L), set("domains"), set("allow"), set("packages"),
+                o.optBoolean("games"), o.optBoolean("alarm", true),
+            )
         } catch (_: Exception) {
             null
         }
@@ -199,10 +208,15 @@ object FocusMode {
         if (st.kind == Kind.NONE || st.kind == Kind.DONE) {
             nm.cancel(NOTIF_ID)
             if (st.kind == Kind.DONE) {
+                val alarm = session?.alarm ?: true
                 prefs(c).edit().remove(KEY_SESSION).apply()
                 session = null
                 if (last == Kind.ACTIVE.name || last == Kind.BREAK.name) {
-                    post(c, nm, DONE_ID, "✅ Terminaste tu sesión de concentración", "Buen trabajo. Las apps y sitios vuelven a estar disponibles.", alert = true, ongoing = false)
+                    if (alarm) {
+                        postAlarm(c, nm)
+                    } else {
+                        post(c, nm, DONE_ID, "✅ Terminaste tu sesión de concentración", "Buen trabajo. Las apps y sitios vuelven a estar disponibles.", alert = true, ongoing = false)
+                    }
                 }
             }
             return
@@ -231,6 +245,65 @@ object FocusMode {
                 am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next + 500, pi)
             }
         }
+    }
+
+    /** Fin de la sesión: sonido de alarma repetido hasta tocar "Detener" (máximo 1 min). */
+    private fun postAlarm(c: Context, nm: NotificationManager) {
+        val sound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+        val attrs = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ALARM)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+        if (Build.VERSION.SDK_INT >= 26) {
+            nm.createNotificationChannel(
+                NotificationChannel(ALARM_CHANNEL, "Alarma del modo concentración", NotificationManager.IMPORTANCE_HIGH).apply {
+                    setSound(sound, attrs)
+                    enableVibration(true)
+                },
+            )
+        }
+        val open = PendingIntent.getActivity(
+            c, 7302,
+            Intent(c, MainActivity::class.java)
+                .putExtra(MainActivity.EXTRA_ACTION, "focus")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val stop = PendingIntent.getBroadcast(
+            c, 7303,
+            Intent(c, FocusModeReceiver::class.java).setAction(ACTION_STOP_ALARM),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, ALARM_CHANNEL) else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(c).setSound(sound, attrs).setPriority(Notification.PRIORITY_HIGH)
+        }
+        b.setContentTitle("⏰ ¡Se acabó el tiempo!")
+            .setContentText("Terminaste tu sesión de concentración. Buen trabajo.")
+            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setCategory(Notification.CATEGORY_ALARM)
+            .setContentIntent(open)
+            .setDeleteIntent(stop)
+            .setAutoCancel(true)
+            .addAction(
+                Notification.Action.Builder(
+                    android.graphics.drawable.Icon.createWithResource(c, android.R.drawable.ic_lock_idle_alarm),
+                    "Detener",
+                    stop,
+                ).build(),
+            )
+        if (Build.VERSION.SDK_INT >= 26) b.setTimeoutAfter(ALARM_TIMEOUT_MS)
+        val n = b.build()
+        n.flags = n.flags or Notification.FLAG_INSISTENT // repite el sonido hasta detenerla
+        try {
+            nm.notify(DONE_ID, n)
+        } catch (_: SecurityException) {
+        }
+    }
+
+    fun stopAlarm(c: Context) {
+        (c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(DONE_ID)
     }
 
     private fun post(
@@ -272,6 +345,10 @@ object FocusMode {
 
 class FocusModeReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == FocusMode.ACTION_STOP_ALARM) {
+            FocusMode.stopAlarm(context)
+            return
+        }
         FocusMode.refresh(context)
     }
 }
