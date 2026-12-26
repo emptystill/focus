@@ -87,6 +87,7 @@ class BlockerVpnService : VpnService() {
         if (intent?.action == ACTION_STOP) {
             // Parada voluntaria desde la app (tras la espera obligatoria).
             prefs().edit().putBoolean(KEY_ENABLED, false).apply()
+            VpnWatchdog.schedule(this) // con la protección apagada, se cancela
             shutdown()
             stopSelf()
             return START_NOT_STICKY
@@ -95,6 +96,7 @@ class BlockerVpnService : VpnService() {
         // ACTION_START, reinicio del sistema (intent nulo) o "VPN siempre activa".
         startInForeground()
         prefs().edit().putBoolean(KEY_ENABLED, true).remove(KEY_REVOKED).apply()
+        VpnWatchdog.schedule(this)
         if (vpnInterface == null && !startVpn()) {
             shutdown()
             stopSelf()

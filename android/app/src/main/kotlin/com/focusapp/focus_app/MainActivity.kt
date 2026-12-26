@@ -11,6 +11,7 @@ import android.hardware.biometrics.BiometricPrompt
 import android.media.RingtoneManager
 import android.net.Uri
 import android.net.VpnService
+import android.content.ComponentName
 import android.os.Build
 import android.os.Bundle
 import android.os.CancellationSignal
@@ -92,6 +93,9 @@ class MainActivity : FlutterActivity() {
                             "blockedCount" to prefs.getLong(BlockerVpnService.KEY_BLOCKED, 0),
                             "revokedAt" to prefs.getLong(BlockerVpnService.KEY_REVOKED, 0),
                             "guardEnabled" to GuardAccessibilityService.isEnabled(this),
+                            "batteryOk" to VpnWatchdog.isIgnoringBattery(this),
+                            "restarts" to VpnWatchdog.restarts(this),
+                            "maker" to Build.MANUFACTURER.lowercase(),
                         ),
                     )
                 }
@@ -181,6 +185,25 @@ class MainActivity : FlutterActivity() {
                     )
                     result.success(true)
                 }
+
+                "requestIgnoreBattery" -> {
+                    val ok = try {
+                        @android.annotation.SuppressLint("BatteryLife")
+                        val i = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))
+                        startActivity(i)
+                        true
+                    } catch (_: Exception) {
+                        try {
+                            startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                            true
+                        } catch (_: Exception) {
+                            false
+                        }
+                    }
+                    result.success(ok)
+                }
+
+                "openAutostart" -> result.success(openAutostart())
 
                 "getAlarmSound" -> result.success(FocusMode.alarmSoundTitle(this))
 
@@ -341,6 +364,30 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun prefs() = getSharedPreferences(BlockerVpnService.PREFS, Context.MODE_PRIVATE)
+
+    /** Gestor de inicio automático del fabricante; si no existe, la información de la app. */
+    private fun openAutostart(): Boolean {
+        val candidates = listOf(
+            ComponentName("com.transsion.phonemaster", "com.cyin.himgr.autostart.AutoStartActivity"), // Infinix, Tecno, itel
+            ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"), // Xiaomi
+            ComponentName("com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity"), // Oppo
+            ComponentName("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"), // Vivo
+            ComponentName("com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity"),
+        )
+        for (cn in candidates) {
+            try {
+                startActivity(Intent().setComponent(cn).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                return true
+            } catch (_: Exception) {
+            }
+        }
+        return try {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+            false
+        } catch (_: Exception) {
+            false
+        }
+    }
 
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {

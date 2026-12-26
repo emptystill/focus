@@ -29,7 +29,24 @@ class BlockerStatus {
     this.guardInstalled = false,
     this.guardLastRun,
     this.tamper = const [],
+    this.batteryOk = true,
+    this.vpnRestarts = 0,
+    this.maker = '',
   });
+
+  /// Android: el ahorro de batería no se aplica a Focus.
+  final bool batteryOk;
+
+  /// Android: veces que Focus volvió a encender la VPN porque el teléfono la cerró.
+  final int vpnRestarts;
+
+  /// Android: fabricante (p. ej. 'infinix').
+  final String maker;
+
+  /// Fabricantes que suelen cerrar las apps en segundo plano aunque tengan una VPN.
+  bool get aggressiveMaker => const {
+        'infinix', 'tecno', 'itel', 'xiaomi', 'redmi', 'poco', 'oppo', 'realme', 'oneplus', 'vivo', 'huawei', 'honor',
+      }.contains(maker);
 
   /// Windows: Focus Guard está instalado.
   final bool guardInstalled;
@@ -152,6 +169,9 @@ class BlockerService {
         enabled: m['enabled'] as bool? ?? false,
         revokedAt: revoked > 0 ? DateTime.fromMillisecondsSinceEpoch(revoked) : null,
         guardEnabled: m['guardEnabled'] as bool? ?? false,
+        batteryOk: m['batteryOk'] as bool? ?? true,
+        vpnRestarts: (m['restarts'] as num?)?.toInt() ?? 0,
+        maker: m['maker'] as String? ?? '',
       );
     } on Exception {
       return BlockerStatus.unknown;
@@ -295,6 +315,13 @@ class BlockerService {
       for (final m in list ?? const <Map<dynamic, dynamic>>[]) (m['package'] as String, m['label'] as String),
     ];
   }
+
+  /// Android: pide que el ahorro de batería no cierre Focus.
+  Future<void> requestIgnoreBattery() => _safe(() => _channel.invokeMethod<bool>('requestIgnoreBattery'));
+
+  /// Android: abre el inicio automático del fabricante (Infinix, Xiaomi…). false = no lo encontró
+  /// y abrió la información de la app.
+  Future<bool> openAutostart() async => await _safe(() => _channel.invokeMethod<bool>('openAutostart')) ?? false;
 
   Future<void> openAccessibilitySettings() => _safe(() => _channel.invokeMethod<bool>('openAccessibilitySettings'));
 

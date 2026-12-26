@@ -487,10 +487,31 @@ class AppState extends ChangeNotifier {
         s.disabling != status.disabling ||
         s.guardOutdated != status.guardOutdated ||
         s.issues.length != status.issues.length ||
-        s.tamper.length != status.tamper.length;
+        s.tamper.length != status.tamper.length ||
+        s.batteryOk != status.batteryOk ||
+        s.vpnRestarts != status.vpnRestarts;
     status = s;
     if (changed) notifyListeners();
     if (blocker.isWindows) await _checkGuardAlerts(s);
+  }
+
+  // ---------------- Ahorro de batería (Android) ----------------
+
+  static const _kBatteryCard = 'battery_card_dismissed';
+
+  /// Tarjeta "Que el teléfono no apague Focus": vuelve si el teléfono cierra la
+  /// protección otra vez después de ocultarla.
+  bool get showBatteryCard {
+    final s = status;
+    if (!s.enabled) return false;
+    if (!s.batteryOk) return true;
+    final dismissedAt = _prefs.getInt(_kBatteryCard) ?? -1;
+    return (s.aggressiveMaker || s.vpnRestarts > 0) && s.vpnRestarts > dismissedAt;
+  }
+
+  Future<void> dismissBatteryCard() async {
+    await _prefs.setInt(_kBatteryCard, status.vpnRestarts);
+    notifyListeners();
   }
 
   // ---------------- Resumen semanal ----------------

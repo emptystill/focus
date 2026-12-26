@@ -42,7 +42,7 @@ class GuardAccessibilityService : AccessibilityService() {
             "desinstalar", "uninstall", "forzar detencion", "force stop",
             "borrar almacenamiento", "clear storage", "borrar datos", "clear data",
             "desconectar", "disconnect", "olvidar vpn", "forget vpn",
-            "vpn siempre activa", "always-on vpn",
+            // "VPN siempre activa" se permite: activarla para Focus hace que Android la reconecte.
             "usar focus", "use focus", "detener focus", "stop focus",
         )
 
@@ -76,6 +76,8 @@ class GuardAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         event ?: return
         val pkg = event.packageName?.toString() ?: return
+        // Si el teléfono cerró la VPN, se vuelve a encender (como mucho cada 30 s).
+        VpnWatchdog.check(this, throttle = true)
         if (pkg == packageName) return
 
         // Modo concentración: funciona aunque la protección esté apagada.

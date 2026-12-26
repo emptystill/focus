@@ -80,6 +80,7 @@ class _ProtectionScreenState extends State<ProtectionScreen> {
               const SizedBox(height: 8),
               _windowsCard(theme),
             ] else ...[
+              if (_showBatteryCard) ...[_batteryCard(theme), const SizedBox(height: 8)],
               _guardCard(theme),
               const SizedBox(height: 8),
               Card(
@@ -420,6 +421,93 @@ class _ProtectionScreenState extends State<ProtectionScreen> {
                 onPressed: () => state.blocker.openVpnSettings(),
               ),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Android: el ahorro de batería de algunos fabricantes cierra la VPN.
+  bool get _showBatteryCard => state.showBatteryCard;
+
+  Widget _batteryCard(ThemeData theme) {
+    final s = state.status;
+    final transsion = const {'infinix', 'tecno', 'itel'}.contains(s.maker);
+    final muted = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
+    Widget step(String n, String text, {String? button, VoidCallback? onPressed, bool done = false}) => Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: 26,
+                child: done
+                    ? const Icon(Icons.check_circle, size: 20, color: kSuccess)
+                    : Text(n, style: theme.textTheme.titleSmall),
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(text),
+                    if (button != null && !done)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: FilledButton.tonal(onPressed: onPressed, child: Text(button)),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.battery_alert_outlined, color: theme.colorScheme.tertiary),
+                const SizedBox(width: 10),
+                Expanded(child: Text('Que el teléfono no apague Focus', style: theme.textTheme.titleSmall)),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              s.vpnRestarts > 0
+                  ? 'Tu teléfono cerró la protección ${s.vpnRestarts} ${s.vpnRestarts == 1 ? 'vez' : 'veces'} y Focus la volvió a encender. '
+                      'Estos ajustes evitan que la cierre.'
+                  : 'Algunos teléfonos cierran las apps en segundo plano para ahorrar batería, también la protección. '
+                      'Focus la vuelve a encender sola, pero estos ajustes evitan que se apague.',
+              style: muted,
+            ),
+            step('1', 'Quita el ahorro de batería para Focus.',
+                button: 'Permitir', onPressed: state.blocker.requestIgnoreBattery, done: s.batteryOk),
+            step(
+              '2',
+              transsion
+                  ? 'En Phone Master › Inicio automático, activa Focus.'
+                  : 'Activa el inicio automático de Focus (si tu teléfono lo tiene).',
+              button: 'Abrir',
+              onPressed: () async {
+                final found = await state.blocker.openAutostart();
+                if (!found && mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                    content: Text('Busca "Batería" o "Inicio automático" en la información de la app.'),
+                  ));
+                }
+              },
+            ),
+            step('3', 'En Recientes, mantén pulsado Focus y toca el candado para que no se cierre.'),
+            step('4', 'Ajustes › Red › VPN › ⚙ junto a Focus › activa "VPN siempre activa". '
+                'No actives "Bloquear conexiones sin VPN": te dejaría sin internet.'),
+            if (s.batteryOk)
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(onPressed: state.dismissBatteryCard, child: const Text('Ya lo hice')),
+              ),
           ],
         ),
       ),

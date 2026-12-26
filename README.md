@@ -20,6 +20,7 @@ Sin cuentas, sin anuncios y sin servidores propios: tus datos se quedan en tu di
 3. Abre Focus › **Protección** › **Activar protección** y acepta el permiso de VPN.
 4. Recomendado:
    - En **Ajustes › Red › VPN › Focus (⚙️)** activa **"VPN siempre activa"**. Deja **desactivado** "Bloquear conexiones sin VPN": Focus solo filtra DNS y esa opción cortaría todo internet.
+   - Si tu teléfono cierra apps para ahorrar batería (Infinix, Tecno, Xiaomi, Oppo, Vivo, Huawei…), sigue la tarjeta **"Que el teléfono no apague Focus"** en Protección: quita el ahorro de batería, activa el inicio automático y fija Focus en Recientes. Si aun así se apaga, Focus vuelve a encender la protección sola o te avisa.
    - En **Ajustes › Red › DNS privado**, elige **"Automático"** o **"Desactivado"**.
    - **Escudo avanzado** (detecta búsquedas explícitas e impide quitar Focus sin la espera): en Android 13 o superior primero ve a **Ajustes › Apps › Focus › ⋮ › Permitir ajustes restringidos**, y luego actívalo desde Focus › Protección.
 5. Escribe **tus razones** (Inicio › Mis razones).
