@@ -275,6 +275,216 @@
         { head: [101, 38], neck: [100, 51], hip: [94, 93], e1: [119, 55], h1: [140, 56], k1: [117, 94], f1: [104, 114] },
       ],
     },
+    // ---------- Calistenia (barra, paralelas y banco) ----------
+    fondos_pecho: {
+      label: 'En paralelas con el torso inclinado hacia delante; baja hasta que el hombro quede a la altura del codo',
+      face: 1, props: [{t: 'floor'},{t: 'rail', x1: 72, x2: 150, y: 60}],
+      poses: [
+        {head: [119.9,4.6], neck: [116,17], hip: [103,58], e1: [116,39], h1: [116,60], k1: [95.4,79.7], f1: [80,94]},
+        {head: [134.9,33], neck: [128,44], hip: [105,81], e1: [106.1,41.5], h1: [116,60], k1: [102.6,103.9], f1: [82,108]},
+      ],
+    },
+    flexiones_arquero: {
+      label: 'Manos muy abiertas; baja hacia una mano mientras el otro brazo queda casi estirado',
+      face: 1, props: [{t: 'floor'},{t: 'mat', x1: 30, x2: 186}],
+      poses: [
+        {head: [151.5,71.9], neck: [140,78], hip: [102,98], e1: [130.9,98.1], h1: [140,117], e2: [153.3,98], h2: [166,117], k1: [80,107.4], f1: [60,116]},
+        {head: [148.7,96.5], neck: [136,99], hip: [96,107], e1: [119.3,113.3], h1: [140,117], e2: [158,97.6], h2: [166,117], k1: [74,100.3], f1: [60,116]},
+      ],
+    },
+    pica_elevada: {
+      label: 'Pies sobre un banco y cadera arriba; baja la cabeza hacia el suelo delante de las manos',
+      face: 1, props: [{t: 'floor'},{t: 'bench', x: 40, y: 78, w: 40}],
+      poses: [
+        {head: [131.2,87.8], neck: [124,77], hip: [100,41], e1: [119.9,98.6], h1: [130,117], k1: [83.3,58.3], f1: [68,74]},
+        {head: [132.6,110.2], neck: [126,99], hip: [104,62], e1: [109.3,113.3], h1: [130,117], k1: [81.4,57.8], f1: [68,74]},
+      ],
+    },
+    pino_pared: {
+      label: 'Cabeza abajo con los pies apoyados en la pared; baja la cabeza hacia el suelo y vuelve a subir',
+      face: -1, props: [{t: 'floor'},{t: 'wall', x: 154, side: 'r'}],
+      poses: [
+        {head: [136.8,87.9], neck: [138,75], hip: [142,32], e1: [132.5,96.3], h1: [136,117], k1: [141.6,9], f1: [148,-11]},
+        {head: [139.1,109], neck: [140,96], hip: [143,53], e1: [119.5,104], h1: [136,117], k1: [141.7,30], f1: [148,10]},
+      ],
+    },
+    pica_banco: {
+      label: 'Manos sobre un banco y cadera arriba; baja la cabeza hacia el borde del banco',
+      face: 1, props: [{t: 'floor'},{t: 'bench', x: 118, y: 96, w: 44}],
+      poses: [
+        {head: [136.1,78.2], neck: [126,70], hip: [94,44], e1: [113.8,88.3], h1: [134,94], k1: [78.3,81.6], f1: [64,116]},
+        {head: [137,93.3], neck: [128,84], hip: [97,52], e1: [114.3,101.2], h1: [134,94], k1: [79.8,85.5], f1: [64,116]},
+      ],
+    },
+    remo_australiano_pies: {
+      label: 'Debajo de una barra baja con los pies en un banco; tira hasta tocar la barra con el pecho',
+      face: 1, props: [{t: 'floor'},{t: 'bar', x: 74, y: 62},{t: 'bench', x: 150, y: 96, w: 40}],
+      poses: [
+        {head: [63.1,106.5], neck: [76,105], hip: [119,100], e1: [75,83], h1: [74,62], k1: [143.6,96.3], f1: [166,93]},
+        {head: [67.4,69.6], neck: [80,73], hip: [121,84], e1: [58.2,75.8], h1: [74,62], k1: [144.5,88.7], f1: [166,93]},
+      ],
+    },
+    remo_australiano_abierto: {
+      label: 'Debajo de una barra baja, codos abiertos; tira la barra hacia la parte alta del pecho',
+      face: 1, props: [{t: 'floor'},{t: 'bar', x: 80, y: 56}],
+      poses: [
+        {head: [67.2,96.6], neck: [80,99], hip: [122,107], e1: [80,77], h1: [80,56], k1: [145,111.7], f1: [166,116]},
+        {head: [72.9,59.2], neck: [84,66], hip: [120,88], e1: [62,66.8], h1: [80,56], k1: [144,102.6], f1: [166,116]},
+      ],
+    },
+    curl_barra_baja: {
+      label: 'Agarre con las palmas hacia ti; dobla solo los codos y acerca la frente a la barra',
+      face: 1, props: [{t: 'floor'},{t: 'bar', x: 100, y: 50}],
+      poses: [
+        {head: [74,85.1], neck: [86,90], hip: [125,106], e1: [96.6,70.7], h1: [100,50], k1: [148,105.2], f1: [166,116]},
+        {head: [85.8,65.4], neck: [97,72], hip: [134,94], e1: [116.9,62.5], h1: [100,50], k1: [156.8,97.1], f1: [166,116]},
+      ],
+    },
+    ext_triceps_barra_baja: {
+      label: 'Manos en una barra baja y cuerpo recto; dobla los codos llevando la cabeza bajo la barra',
+      face: 1, props: [{t: 'floor'},{t: 'bar', x: 140, y: 58}],
+      poses: [
+        {head: [122.1,81.2], neck: [110,86], hip: [70,102], e1: [129.8,76.3], h1: [140,58], k1: [51,114.9], f1: [30,116]},
+        {head: [140.3,87.7], neck: [128,92], hip: [88,106], e1: [145.2,78.3], h1: [140,58], k1: [57.7,111.2], f1: [30,116]},
+      ],
+    },
+    dominadas_escapulares: {
+      label: 'Colgado con los brazos estirados; baja los hombros y junta las escápulas sin doblar los codos',
+      face: 1, seg: 1.4, props: [{t: 'floor'},{t: 'bar', x: 104, y: -16, post: false}],
+      poses: [
+        {head: [102.6,15], neck: [102,28], hip: [100,71], e1: [103,5.5], h1: [104,-16], k1: [103.3,93.8], f1: [84,102]},
+        {head: [102.6,8], neck: [102,21], hip: [100,64], e1: [103,2.1], h1: [104,-16], k1: [103.3,86.8], f1: [84,95]},
+      ],
+    },
+    dominadas_explosivas: {
+      label: 'Desde colgado, tira con fuerza y rapidez hasta llevar el pecho a la barra',
+      face: 1, seg: 0.8, props: [{t: 'floor'},{t: 'bar', x: 104, y: -16, post: false}],
+      poses: [
+        {head: [102.6,15], neck: [102,28], hip: [100,71], e1: [103,5.5], h1: [104,-16], k1: [103.3,93.8], f1: [84,102]},
+        {head: [100.6,-19], neck: [100,-6], hip: [98,37], e1: [122,-5.2], h1: [104,-16], k1: [103.2,59.4], f1: [84,68]},
+        {head: [101.6,-9], neck: [101,4], hip: [99,47], e1: [121.4,-4.2], h1: [104,-16], k1: [103.2,69.6], f1: [84,78]},
+      ],
+    },
+    dominadas_ancho: {
+      label: 'Manos más abiertas que los hombros; sube hasta pasar la barbilla por encima de la barra',
+      face: 0, props: [{t: 'floor'},{t: 'rail', x1: 50, x2: 150, y: -16}],
+      poses: [
+        {head: [100,11], neck: [100,24], hip: [100,67], e1: [84.7,3.5], h1: [70,-16], e2: [115.3,3.5], h2: [130,-16], k1: [97.9,89], f1: [96,109], k2: [102.1,89], f2: [104,109]},
+        {head: [100,-17], neck: [100,-4], hip: [100,39], e1: [79.1,2.9], h1: [70,-16], e2: [120.9,2.9], h2: [130,-16], k1: [97.9,61], f1: [96,81], k2: [102.1,61], f2: [104,81]},
+      ],
+    },
+    dominadas_arquero: {
+      label: 'Manos muy abiertas; sube hacia una mano con el otro brazo casi estirado, alternando',
+      face: 0, props: [{t: 'floor'},{t: 'rail', x1: 50, x2: 150, y: -16}],
+      poses: [
+        {head: [100,11], neck: [100,24], hip: [100,67], e1: [84.7,3.5], h1: [70,-16], e2: [115.3,3.5], h2: [130,-16], k1: [97.9,89], f1: [96,109], k2: [102.1,89], f2: [104,109]},
+        {head: [80.8,-14.9], neck: [82,-2], hip: [86,41], e1: [60.5,2.7], h1: [70,-16], e2: [106.6,-9.2], h2: [130,-16], k1: [85,63], f1: [84,83], k2: [89.1,63], f2: [92,83]},
+        {head: [100,11], neck: [100,24], hip: [100,67], e1: [84.7,3.5], h1: [70,-16], e2: [115.3,3.5], h2: [130,-16], k1: [97.9,89], f1: [96,109], k2: [102.1,89], f2: [104,109]},
+        {head: [119.2,-14.9], neck: [118,-2], hip: [114,41], e1: [93.4,-9.2], h1: [70,-16], e2: [139.5,2.7], h2: [130,-16], k1: [110.9,63], f1: [108,83], k2: [115,63], f2: [116,83]},
+      ],
+    },
+    colgarse: {
+      label: 'Cuélgate con los brazos estirados y el cuerpo quieto; respira y aguanta',
+      face: 0, seg: 1.8, props: [{t: 'floor'},{t: 'rail', x1: 60, x2: 140, y: -18}],
+      poses: [
+        {head: [100,11], neck: [100,24], hip: [100,67], e1: [92.8,2.5], h1: [86,-18], e2: [107.2,2.5], h2: [114,-18], k1: [97.9,89], f1: [96,109], k2: [102.1,89], f2: [104,109]},
+        {head: [99.8,12], neck: [100,25], hip: [100.5,68], e1: [92.8,3], h1: [86,-18], e2: [107.2,3], h2: [114,-18], k1: [98.7,90], f1: [97,110], k2: [102.9,90], f2: [105,110]},
+      ],
+    },
+    pistol_caja: {
+      label: 'Sobre una pierna, la otra estirada al frente; baja despacio hasta sentarte en la caja y sube',
+      face: 1, props: [{t: 'floor'},{t: 'bench', x: 56, y: 90, w: 32}],
+      poses: [
+        {head: [101.3,16], neck: [101,29], hip: [100,72], e1: [117.3,43.7], h1: [138,40], k1: [100,95], f1: [100,116], k2: [119.9,85.6], f2: [138,98]},
+        {head: [113.9,41.7], neck: [106,52], hip: [80,86], e1: [126.1,60.8], h1: [146,54], k1: [101.2,95], f1: [100,116], k2: [103,91.2], f2: [124,96]},
+      ],
+    },
+    pistol: {
+      label: 'Sobre una pierna, la otra estirada al frente; baja todo lo que puedas con el talón apoyado',
+      face: 1, props: [{t: 'floor'}],
+      poses: [
+        {head: [101.3,16], neck: [101,29], hip: [100,72], e1: [117.3,43.7], h1: [138,40], k1: [100,95], f1: [100,116], k2: [119.9,85.6], f2: [138,98]},
+        {head: [119.9,55.7], neck: [112,66], hip: [86,100], e1: [131.6,76.1], h1: [150,66], k1: [108.8,96.9], f1: [100,116], k2: [109,102.1], f2: [130,104]},
+      ],
+    },
+    sentadilla_patinador: {
+      label: 'Sobre una pierna, baja llevando la rodilla de atrás hacia el suelo, con el torso inclinado',
+      face: 1, props: [{t: 'floor'},{t: 'mat', x1: 40, x2: 150}],
+      poses: [
+        {head: [102.6,16], neck: [102,29], hip: [100,72], e1: [104.2,50.9], h1: [124,44], k1: [100,95], f1: [100,116], k2: [100.8,95], f2: [80,98]},
+        {head: [121.8,48.6], neck: [114,59], hip: [88,94], e1: [130.5,73.6], h1: [148,62], k1: [110.7,97.9], f1: [100,116], k2: [82.1,116.2], f2: [62,110]},
+      ],
+    },
+    bulgara_corporal: {
+      label: 'Pie de atrás sobre un banco; baja en vertical hasta que la rodilla de atrás casi toque el suelo',
+      face: 1, props: [{t: 'floor'},{t: 'bench', x: 24, y: 88, w: 40}],
+      poses: [
+        {head: [94.6,14], neck: [94,27], hip: [92,70], e1: [95.5,49], h1: [97,70], k1: [103.5,94], f1: [114,116], k2: [75,85.5], f2: [54,86]},
+        {head: [93.2,36.1], neck: [92,49], hip: [88,92], e1: [93.5,71], h1: [95,92], k1: [110.8,95.3], f1: [114,116], k2: [67.4,102.2], f2: [54,86]},
+      ],
+    },
+    hip_thrust_una_banco: {
+      label: 'Espalda alta en el banco y una pierna estirada; sube la cadera con el talón que queda apoyado',
+      face: 1, props: [{t: 'floor'},{t: 'bench', x: 28, y: 84, w: 40}],
+      poses: [
+        {head: [53.9,73.8], neck: [64,82], hip: [96,108], e1: [53.2,101.2], h1: [74,104], k1: [116.4,97.3], f1: [126,116], k2: [118,96.5], f2: [138,86]},
+        {head: [51,80], neck: [64,80], hip: [104,80], e1: [53,99.1], h1: [74,98], k1: [120.9,95.6], f1: [126,116], k2: [126,75.8], f2: [146,72]},
+      ],
+    },
+    nordico_asistido: {
+      label: 'De rodillas con los talones sujetos; inclínate despacio hacia delante y frena con las manos',
+      face: 1, seg: 1.5, props: [{t: 'floor'},{t: 'mat', x1: 54, x2: 180},{t: 'bar', x: 70, y: 108, r: 5, post: false}],
+      poses: [
+        {head: [93.3,38], neck: [93,51], hip: [92,94], e1: [90,72.8], h1: [108,62], k1: [92,117], f1: [71,116]},
+        {head: [137.6,51.4], neck: [130,62], hip: [105,97], e1: [127.5,83.9], h1: [146,74], k1: [92,116], f1: [71,116]},
+        {head: [163.8,82.6], neck: [152,88], hip: [113,106], e1: [171.5,98.3], h1: [162,117], k1: [92,115.4], f1: [71,116]},
+      ],
+    },
+    fondos_negativos: {
+      label: 'Empieza arriba en las paralelas y baja muy despacio, en 3 a 5 segundos',
+      face: 1, seg: 1.3, props: [{t: 'floor'},{t: 'rail', x1: 72, x2: 140, y: 64}],
+      poses: [
+        {head: [104.6,8], neck: [104,21], hip: [102,64], e1: [104,43], h1: [104,64], k1: [103,87], f1: [84,96]},
+        {head: [108.2,20.1], neck: [107,33], hip: [103,76], e1: [90.7,47.8], h1: [104,64], k1: [104.8,98.9], f1: [85,106]},
+        {head: [111.8,33.1], neck: [110,46], hip: [104,88], e1: [88.4,50], h1: [104,64], k1: [107,110.8], f1: [86,112]},
+      ],
+    },
+    rodillas_paralelas: {
+      label: 'Apoyado en las paralelas con los brazos estirados; sube las rodillas al pecho sin balancearte',
+      face: 1, props: [{t: 'floor'},{t: 'rail', x1: 72, x2: 140, y: 64}],
+      poses: [
+        {head: [102.6,8], neck: [102,21], hip: [100,64], e1: [102,43], h1: [102,64], k1: [106.5,86], f1: [100,106]},
+        {head: [100,8], neck: [100,21], hip: [100,64], e1: [101,43], h1: [102,64], k1: [123,65], f1: [114,84]},
+      ],
+    },
+    l_sit: {
+      label: 'Brazos estirados en las paralelas; sube las piernas rectas al frente y aguanta',
+      face: 1, seg: 1.5, props: [{t: 'floor'},{t: 'rail', x1: 72, x2: 140, y: 64}],
+      poses: [
+        {head: [102.6,8], neck: [102,21], hip: [100,64], e1: [102,43], h1: [102,64], k1: [100,86], f1: [100,106]},
+        {head: [100,8], neck: [100,21], hip: [100,64], e1: [101,43], h1: [102,64], k1: [123,65], f1: [144,66]},
+        {head: [100,8], neck: [100,21], hip: [100,64], e1: [101,43], h1: [102,64], k1: [123,65], f1: [144,66]},
+      ],
+    },
+    hollow: {
+      label: 'Boca arriba, lumbar pegada al suelo; despega hombros y piernas con los brazos estirados atrás',
+      face: 1, seg: 1.5, props: [{t: 'floor'},{t: 'mat', x1: 8, x2: 186}],
+      poses: [
+        {head: [45,113], neck: [58,113], hip: [100,113], e1: [35.5,113.5], h1: [14,114], k1: [123,113.5], f1: [144,114]},
+        {head: [47.3,101.1], neck: [60,104], hip: [100,113], e1: [38.5,97.9], h1: [18,92], k1: [122,105.2], f1: [142,98]},
+        {head: [47.3,101.1], neck: [60,104], hip: [100,113], e1: [38.5,97.9], h1: [18,92], k1: [122,105.2], f1: [142,98]},
+      ],
+    },
+    limpiaparabrisas: {
+      label: 'Colgado con las piernas arriba y juntas; llévalas de un lado al otro controlando el giro',
+      face: 0, seg: 1.2, props: [{t: 'floor'},{t: 'rail', x1: 60, x2: 140, y: -18}],
+      poses: [
+        {head: [100,11], neck: [100,24], hip: [100,67], e1: [91.8,2.5], h1: [84,-18], e2: [108.2,2.5], h2: [116,-18], k1: [98.4,73.8], f1: [97,80], k2: [101.6,73.8], f2: [103,80]},
+        {head: [100,11], neck: [100,24], hip: [100,67], e1: [91.8,2.5], h1: [84,-18], e2: [108.2,2.5], h2: [116,-18], k1: [78,62.3], f1: [58,58], k2: [79.1,65.4], f2: [60,64]},
+        {head: [100,11], neck: [100,24], hip: [100,67], e1: [91.8,2.5], h1: [84,-18], e2: [108.2,2.5], h2: [116,-18], k1: [98.4,73.8], f1: [97,80], k2: [101.6,73.8], f2: [103,80]},
+        {head: [100,11], neck: [100,24], hip: [100,67], e1: [91.8,2.5], h1: [84,-18], e2: [108.2,2.5], h2: [116,-18], k1: [120.9,65.4], f1: [140,64], k2: [122,62.3], f2: [142,58]},
+      ],
+    },
   };
 
   // ---------- Geometría ----------
@@ -311,12 +521,16 @@
         if (pr.t === 'wall') return `<rect x="-200" y="-100" width="${pr.x + 200}" height="220" fill="#2a303b"/><rect x="${pr.x - 3}" y="-100" width="3" height="220" fill="#3a4250"/>`;
         if (pr.t === 'door') return `<rect x="${pr.x - 3}" y="2" width="29" height="118" fill="#3a4250"/><rect x="${pr.x}" y="5" width="23" height="115" fill="#5b4636"/><rect x="${pr.x + 3}" y="10" width="17" height="44" rx="1" fill="#4e3b2d"/><rect x="${pr.x + 3}" y="72" width="17" height="44" rx="1" fill="#4e3b2d"/><circle cx="${pr.x + 2.5}" cy="66" r="2.6" fill="#d1d5db"/>`;
         if (pr.t === 'chair') return `<rect x="${pr.x}" y="${pr.y}" width="40" height="6" rx="2" fill="#7a5a43"/><rect x="${pr.x + 3}" y="${pr.y + 6}" width="4" height="${120 - pr.y - 6}" fill="#5e4433"/><rect x="${pr.x + 33}" y="${pr.y + 6}" width="4" height="${120 - pr.y - 6}" fill="#5e4433"/><rect x="${pr.x + 33}" y="${pr.y - 34}" width="5" height="34" rx="2" fill="#6b4e3a"/>`;
+        if (pr.t === 'bench') return `<rect x="${pr.x + 3}" y="${pr.y + 6}" width="4" height="${120 - pr.y - 6}" fill="#5e4433"/><rect x="${pr.x + pr.w - 7}" y="${pr.y + 6}" width="4" height="${120 - pr.y - 6}" fill="#5e4433"/><rect x="${pr.x}" y="${pr.y}" width="${pr.w}" height="6" rx="2" fill="#7a5a43"/>`;
+        if (pr.t === 'rail') return `<rect x="${pr.x1 - 1.5}" y="${pr.y}" width="3" height="${120 - pr.y}" fill="#4b5563"/><rect x="${pr.x2 - 1.5}" y="${pr.y}" width="3" height="${120 - pr.y}" fill="#4b5563"/><rect x="${pr.x1 - 4}" y="${pr.y - 2}" width="${pr.x2 - pr.x1 + 8}" height="4" rx="2" fill="#9ca3af"/>`;
+        if (pr.t === 'bar') return pr.post === false ? '' : `<rect x="${pr.x - 1.5}" y="${pr.y}" width="3" height="${120 - pr.y}" fill="#3a4250"/>`;
         if (pr.t === 'towel') {
           const h = pose[pr.to], mid = lerp(pr.from, h, 0.5);
           return `<path d="M${pr.from[0]},${pr.from[1]} Q${f1(mid[0])},${f1(mid[1] + 3)} ${f1(h[0])},${f1(h[1])}" stroke="#f8fafc" stroke-width="4" fill="none" stroke-linecap="round"/>`;
         }
         return '';
       }
+      if (pr.t === 'bar') return `<circle cx="${pr.x}" cy="${pr.y}" r="${pr.r || 3}" fill="#9ca3af" stroke="#6b7280" stroke-width="1"/>`;
       if (pr.t === 'bag') {
         const h = pose[pr.at];
         return `<g transform="translate(${f1(h[0] - 8)},${f1(h[1] - 3)})"><rect width="16" height="19" rx="5" fill="#ef6b4a"/><rect x="3" y="9" width="10" height="7" rx="2" fill="#d85638"/><path d="M5 1 Q8 -4 11 1" stroke="#b4442b" stroke-width="2" fill="none"/></g>`;
@@ -421,6 +635,8 @@
       if (pr.t === 'door') xs.push(pr.x + 28);
       if (pr.t === 'chair') { xs.push(pr.x + 42); ys.push(pr.y - 36); }
       if (pr.t === 'wall') xs.push(pr.side === 'r' ? pr.x + 12 : pr.x - 12);
+      if (pr.t === 'bench') { xs.push(pr.x, pr.x + pr.w); ys.push(pr.y); }
+      if (pr.t === 'bar' || pr.t === 'rail') ys.push(pr.y - 6);
     });
     let x0 = Math.min(...xs) - 14, x1 = Math.max(...xs) + 14;
     let y0 = Math.min(...ys) - 16, y1 = Math.max(Math.max(...ys) + 8, 127);
@@ -447,7 +663,8 @@
     if (threeState !== 'idle') return;
     if (!webglOK()) { threeState = 'failed'; return; }
     threeState = 'loading';
-    import('./vendor/fig3d.js')
+    // Ruta desde la página (no desde este archivo, que está en js/): sirve igual empaquetada o no
+    import(new URL('vendor/fig3d.js', document.baseURI).href)
       .then((m) => { if (m.init()) { three = m; threeState = 'ready'; } else threeState = 'failed'; })
       .catch(() => { threeState = 'failed'; });
   }

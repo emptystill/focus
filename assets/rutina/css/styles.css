@@ -415,6 +415,10 @@ details.opt summary { cursor: pointer; color: var(--accent); font-size: 15px; fo
 .ex-media.fig .media-tag { right: 10px; line-height: 1.3; }
 
 /* Calentamiento con imagen por movimiento */
+.wu-step { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+.wu-step-t { font-weight: 700; color: var(--accent); }
+.wu-step p { margin: 4px 0 0; }
+.wu-step .wu-list { margin-top: 4px; }
 .wu-list { margin-top: 12px; }
 .wu-item { display: grid; grid-template-columns: 132px 1fr; gap: 14px; align-items: center; padding: 12px 0; border-top: 1px solid var(--border); }
 .wu-item:first-child { border-top: 0; }

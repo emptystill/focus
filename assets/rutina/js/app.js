@@ -63,6 +63,7 @@
   function renderPerfil() {
     const p = state.profile || { sexo: '', nivel: 'principiante', objetivo: '', dias: 3, inicio: 0, duracion: 60, lugar: 'gym', actividad: 'sedentaria', lesiones: [] };
     const les = p.lesiones || [];
+    const places = placesOf(p);
     $('#tab-perfil').innerHTML = `
       ${state.profile ? '' : `<div class="card hero"><h3>¡Bienvenido! 💪</h3><p class="muted">Responde estas preguntas y te armamos una rutina, un plan de calorías y macros a tu medida. Todo es gratis y tus datos se guardan solo en tu teléfono.</p></div>`}
       <form id="profile-form" class="card" novalidate>
@@ -89,8 +90,10 @@
         <div class="field"><span class="label">Empiezo la semana el</span>${seg('inicio', WEEKDAYS.map((d, i) => [i, d.slice(0, 3)]), p.inicio ?? 0)}
           <span class="muted small">Los demás días se acomodan dejando los descansos entre sesiones.</span></div>
         <div class="field"><span class="label">Tiempo por sesión</span>${seg('duracion', [[30, '30 min'], [45, '45 min'], [60, '60 min'], [75, '75+ min']], p.duracion)}</div>
-        <div class="field"><span class="label">¿Dónde entrenas?</span>${seg('lugar', [['gym', 'Gimnasio'], ['mancuernas', 'Casa con mancuernas'], ['calistenia', 'Parque / calistenia'], ['corporal', 'Sin equipo']], p.lugar)}</div>
-        <div class="field seg"><label><input type="checkbox" name="barra" ${p.barra ? 'checked' : ''}>Tengo barra de dominadas</label><label><input type="checkbox" name="paralelas" ${p.paralelas ? 'checked' : ''}>Tengo paralelas para fondos</label></div>
+        <div class="field"><span class="label">¿Con qué entrenas?</span>
+          <div class="seg">${PLACES.map(([v, l]) => `<label><input type="checkbox" name="lugares" value="${v}" data-action="lugar" ${places.includes(v) ? 'checked' : ''}>${l}</label>`).join('')}</div>
+          <span class="muted small">Puedes marcar varios. Con mancuernas y calistenia a la vez, la rutina alterna ejercicios con pesas y con barra o paralelas.</span></div>
+        <div class="field seg" id="extra-bars" ${barsKnown(places) ? 'style="display:none"' : ''}><label><input type="checkbox" name="barra" ${p.barra ? 'checked' : ''}>Tengo barra de dominadas</label><label><input type="checkbox" name="paralelas" ${p.paralelas ? 'checked' : ''}>Tengo paralelas para fondos</label></div>
         <div class="field"><span class="label">Actividad fuera del gym</span>${seg('actividad', [['sedentaria', 'Sedentaria (oficina)'], ['ligera', 'Ligera (de pie, caminas)'], ['activa', 'Activa (trabajo físico)']], p.actividad)}</div>
         <div class="field"><span class="label">¿Molestias o lesiones? (marca las que apliquen)</span>
           <div class="seg">
@@ -126,18 +129,34 @@
     box.innerHTML = goalRecCard(recommendGoal(p), p.objetivo, 'form');
   }
 
+  // Equipo: se pueden combinar varios (p. ej. mancuernas y calistenia); «Sin equipo» va solo
+  const PLACES = [['gym', 'Gimnasio'], ['mancuernas', 'Casa con mancuernas'], ['calistenia', 'Parque / calistenia'], ['corporal', 'Sin equipo']];
+  const placesOf = (p) => (Array.isArray(p.lugares) && p.lugares.length ? p.lugares : [p.lugar || 'gym']);
+  const barsKnown = (places) => places.includes('gym') || places.includes('calistenia');
+  const placesText = (p) => placesOf(p).map((l) => LABELS.lugar[l]).join(' + ');
+  function onPlaceChange(t) {
+    const boxes = [...t.form.querySelectorAll('input[name=lugares]')];
+    if (t.checked) boxes.forEach((b) => { if (b !== t && (t.value === 'corporal' || b.value === 'corporal')) b.checked = false; });
+    else if (!boxes.some((b) => b.checked)) t.checked = true; // siempre queda al menos uno
+    const extra = $('#extra-bars');
+    if (extra) extra.style.display = barsKnown(boxes.filter((b) => b.checked).map((b) => b.value)) ? 'none' : '';
+  }
+
   function readProfile(form) {
     const fd = new FormData(form);
     const num = (k) => { const v = parseFloat(String(fd.get(k) || '').replace(',', '.')); return isFinite(v) ? v : null; };
-    return {
+    const p = {
       nombre: (fd.get('nombre') || '').trim(),
       sexo: fd.get('sexo'), edad: num('edad'), altura: num('altura'), peso: num('peso'),
       cintura: num('cintura'), cuello: num('cuello'), cadera: num('cadera'),
       objetivo: fd.get('objetivo'), nivel: fd.get('nivel'),
       dias: Number(fd.get('dias')), inicio: Number(fd.get('inicio') || 0), duracion: Number(fd.get('duracion')),
-      lugar: fd.get('lugar'), barra: fd.get('barra') === 'on', paralelas: fd.get('paralelas') === 'on',
+      lugares: PLACES.map(([v]) => v).filter((v) => fd.getAll('lugares').includes(v)),
+      barra: fd.get('barra') === 'on', paralelas: fd.get('paralelas') === 'on',
       actividad: fd.get('actividad'), lesiones: fd.getAll('lesiones'),
     };
+    p.lugar = p.lugares[0]; // el principal, para lo que solo mira uno
+    return p;
   }
 
   function validate(p) {
@@ -157,7 +176,7 @@
     const errEl = $('#form-error');
     if (error) { errEl.textContent = error; errEl.classList.remove('hidden'); errEl.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
     const old = state.profile;
-    const planChanged = !old || ['objetivo', 'nivel', 'dias', 'duracion', 'lugar', 'barra', 'paralelas'].some((k) => (k === 'barra' || k === 'paralelas' ? !!old[k] !== !!p[k] : old[k] !== p[k])) || String(old.lesiones) !== String(p.lesiones);
+    const planChanged = !old || placesText(old) !== placesText(p) || ['objetivo', 'nivel', 'dias', 'duracion', 'barra', 'paralelas'].some((k) => (k === 'barra' || k === 'paralelas' ? !!old[k] !== !!p[k] : old[k] !== p[k])) || String(old.lesiones) !== String(p.lesiones);
     if (planChanged) { state.swaps = {}; state.done = {}; state.day = 0; state.cycle = { startTs: Date.now(), shift: 0 }; }
     state.profile = p;
     logWeight(p.peso, false);
@@ -284,7 +303,7 @@
         <div class="chips">
           <span class="chip">${plan.style.name}</span>
           <span class="chip">${LABELS.nivel[p.nivel]}</span>
-          <span class="chip">${LABELS.lugar[p.lugar]}</span>
+          <span class="chip">${placesText(p)}</span>
           <span class="chip">${p.duracion >= 75 ? '75+' : p.duracion} min</span>
         </div>
       </div>
@@ -327,9 +346,8 @@
 
       <div class="card">
         <details>
-          <summary><strong>🔥 Calentamiento (8–10 min)</strong></summary>
-          <p class="muted small" style="margin-top:8px">${wu.general}</p>
-          <div class="wu-list">${wu[day.type].map(warmupItem).join('')}</div>
+          <summary><strong>${wu.title}</strong></summary>
+          ${routineSteps(wu, day.type)}
         </details>
       </div>
 
@@ -337,9 +355,8 @@
 
       <div class="card">
         <details>
-          <summary><strong>🧘 Vuelta a la calma (5 min)</strong></summary>
-          <p class="muted small" style="margin-top:8px">${plan.cooldown.general}</p>
-          <div class="wu-list">${plan.cooldown[day.type].map(warmupItem).join('')}</div>
+          <summary><strong>${plan.cooldown.title}</strong></summary>
+          ${routineSteps(plan.cooldown, day.type)}
         </details>
       </div>
 
@@ -383,6 +400,15 @@
   // Calentamiento: cada movimiento con su foto o animación
   const EX_BY_ID = {};
   Object.values(window.EXERCISES || {}).flat().forEach((e) => { EX_BY_ID[e.id] = e; });
+  // Calentamiento o vuelta a la calma en pasos numerados, cada uno con su tiempo
+  function routineSteps(r, type) {
+    const steps = [r.before, { t: r.middle, d: '', moves: r[type] }, r.after].filter(Boolean);
+    return `<p class="muted small" style="margin-top:8px">${r.general}</p>${steps.map((st) => `<div class="wu-step">
+        <div class="wu-step-t">${esc(st.t)}</div>
+        ${st.d ? `<p class="muted small">${esc(st.d)}</p>` : ''}
+        ${st.moves.length ? `<div class="wu-list">${st.moves.map(warmupItem).join('')}</div>` : ''}
+      </div>`).join('')}`;
+  }
   function warmupItem(w) {
     const x = w.id && (EX_BY_ID[w.id] || (window.FIGURES && FIGURES.has(w.id) ? { id: w.id, n: w.n } : null));
     const media = x ? exerciseMedia(x, '') : `<div class="ex-media ph"><span class="ph-ic" aria-hidden="true">🏋️</span></div>`;
@@ -1022,9 +1048,8 @@
         ${cycleMsg ? `<p class="center">${cycleMsg}</p>` : ''}
         <div class="card" style="text-align:left">
           <details>
-            <summary><strong>🧘 Ahora estira 5 minutos</strong></summary>
-            <p class="muted small" style="margin-top:8px">${plan.cooldown.general}</p>
-            <div class="wu-list">${plan.cooldown[day.type].map(warmupItem).join('')}</div>
+            <summary><strong>🧘 Ahora, la vuelta a la calma · unos 5 min</strong></summary>
+            ${routineSteps(plan.cooldown, day.type)}
           </details>
         </div>
         <button class="btn" data-action="wk-close">Listo</button>
@@ -1429,6 +1454,7 @@
       t.checked ? arr.add(slot) : arr.delete(slot);
       if (t.checked) { buzz(15); (state.doneTs || (state.doneTs = {}))[state.day] = Date.now(); }
       state.done[state.day] = [...arr]; save(); render();
+    } else if (t.dataset.action === 'lugar') { onPlaceChange(t); updateGoalRec();
     } else if (t.dataset.action === 'meas-sel') { state.measSel = t.value; save(); render(); } else if (t.dataset.action === 'prog-ex') { state.progEx = t.value; save(); render(); } else if (t.dataset.action === 'load') {
       const v = parseFloat(t.value);
       if (isFinite(v) && v >= 0) state.loads[t.dataset.id] = v; else delete state.loads[t.dataset.id];

@@ -105,11 +105,17 @@
     return level === 'principiante' ? Math.min(n, 5) : n;
   }
 
+  const equipmentOf = (lugar) => lugar === 'gym' ? ['gym', 'mancuernas', 'corporal', 'barra', 'paralelas']
+    : lugar === 'mancuernas' ? ['mancuernas', 'corporal']
+    : lugar === 'calistenia' ? ['corporal', 'barra', 'paralelas']
+    : ['corporal'];
+
+  // Todo lo que tienes para entrenar: puede combinar varios (p. ej. mancuernas y calistenia)
+  const placesOf = (p) => (Array.isArray(p.lugares) && p.lugares.length ? p.lugares : [p.lugar]);
+
   function allowedEquipment(p) {
-    const eq = p.lugar === 'gym' ? ['gym', 'mancuernas', 'corporal', 'barra', 'paralelas']
-      : p.lugar === 'mancuernas' ? ['mancuernas', 'corporal']
-      : p.lugar === 'calistenia' ? ['corporal', 'barra', 'paralelas']
-      : ['corporal'];
+    const eq = [];
+    for (const l of placesOf(p)) for (const e of equipmentOf(l)) if (!eq.includes(e)) eq.push(e);
     if (p.barra && !eq.includes('barra')) eq.push('barra');
     if (p.paralelas && !eq.includes('paralelas')) eq.push('paralelas');
     return eq;
@@ -134,21 +140,37 @@
     const byLevel = base.filter((e) => e.lvl <= lvl);
     let list = byLevel.length ? byLevel : base; // si no hay de tu nivel, usa la más accesible disponible
     // Si tienes equipo, no te proponemos versiones sin peso cuando hay al menos 2 opciones con carga
-    if (p.lugar === 'calistenia') {
+    const places = placesOf(p);
+    const calis = places.includes('calistenia');
+    const withWeights = places.some((l) => l === 'gym' || l === 'mancuernas');
+    if (calis && !withWeights) {
       // En el parque no hay puertas, mesas ni mochilas cargadas
       const outdoor = list.filter((e) => !HOME_ONLY.includes(e.id));
       if (outdoor.length) list = outdoor;
-    } else if (p.lugar !== 'corporal' && !['core', 'metabolico', 'acarreo'].includes(pattern)) {
+    } else if (!calis && p.lugar !== 'corporal' && !['core', 'metabolico', 'acarreo'].includes(pattern)) {
       const loaded = list.filter((e) => e.eq !== 'corporal');
       if (loaded.length >= 2) list = loaded;
     }
     // Los preferidos para tu objetivo van primero (manteniendo el orden de la base de datos)
     const pref = GOAL_PREF[p.objetivo] || [];
     const ordered = [...list.filter((e) => pref.includes(e.id)), ...list.filter((e) => !pref.includes(e.id))];
-    if (p.lugar !== 'calistenia') return ordered;
+    if (!calis) return ordered;
     // En el parque, primero lo que usa las barras (dominadas, fondos); luego el peso corporal
     const bars = (e) => e.eq === 'barra' || e.eq === 'paralelas';
-    return [...ordered.filter(bars), ...ordered.filter((e) => !bars(e))];
+    if (!withWeights) return [...ordered.filter(bars), ...ordered.filter((e) => !bars(e))];
+    // Pesas y calistenia a la vez: se alternan, así cada día y cada ciclo mezclan las dos cosas
+    const weights = ordered.filter((e) => e.eq !== 'corporal' && !bars(e));
+    let body = [...ordered.filter(bars), ...ordered.filter((e) => e.eq === 'corporal')];
+    const real = body.filter((e) => !HOME_ONLY.includes(e.id)); // con pesas no hace falta la mochila ni la toalla
+    if (real.length) body = real;
+    // Con pesas a mano, las variantes fáciles sin peso aportan poco: primero las más exigentes
+    body = [3, 2, 1].flatMap((l) => body.filter((e) => e.lvl === l)).concat(body.filter((e) => e.lvl < 1 || e.lvl > 3));
+    const out = [];
+    for (let i = 0; i < Math.max(weights.length, body.length); i++) {
+      if (i < weights.length) out.push(weights[i]);
+      if (i < body.length) out.push(body[i]);
+    }
+    return out;
   }
 
   // Construye la lista de huecos de un día según el objetivo
@@ -277,40 +299,59 @@
     return { split, style: GOAL_STYLE[p.objetivo], phase, days, warmup: warmup(p), cooldown: cooldown(), cardio: cardio(p), progression: progression(p), notes: notes(p) };
   }
 
-  const APPROACH = { n: 'Series de aproximación', d: '1–2 series del primer ejercicio con poco peso' };
+  // Calentamiento y vuelta a la calma: pasos con su tiempo, para que sumen lo que dice el título.
+  // id: animación propia (figures.js) o foto de un ejercicio de la base de datos
   function warmup(p) {
-    const general = '5–8 min de cardio suave (bici, caminar rápido, elíptica) hasta empezar a sudar un poco.';
+    const lowImpact = avoidTags(p).includes('impacto');
+    const before = placesOf(p).includes('gym')
+      ? { t: '1 · Cardio suave · 4 min', d: 'Elige solo uno: bici estática, elíptica o caminar rápido en la cinta. Ritmo cómodo: puedes hablar sin ahogarte.', moves: [] }
+      : {
+        t: '1 · Cardio suave · 4 min',
+        d: lowImpact
+          ? 'Elige solo uno: marcha con rodillas altas o caminar rápido. Ritmo cómodo: puedes hablar sin ahogarte.'
+          : 'Elige solo uno: marcha con rodillas altas, saltos de tijera suaves o trotar en el sitio. Ritmo cómodo: puedes hablar sin ahogarte.',
+        moves: [
+          { id: 'marcha_rodillas', n: 'Marcha con rodillas altas', d: 'Opción sin impacto' },
+          ...(lowImpact ? [] : [{ id: 'saltos_tijera', n: 'Saltos de tijera suaves', d: 'Opción más activa' }]),
+        ],
+      };
     return {
-      general,
-      // id: animación propia (figures.js) o foto de un ejercicio de la base de datos
+      title: '🔥 Calentamiento · unos 10 min',
+      general: 'Haz los 3 pasos seguidos, en este orden. Con eso basta: no hace falta alargarlo.',
+      before,
+      middle: '2 · Movilidad · unos 3 min (una sola vuelta)',
       upper: [
         { id: 'circulos_brazos', n: 'Círculos de brazos', d: '20 s hacia delante y 20 s hacia atrás' },
         { id: 'retraccion_escapulas', n: 'Retracciones de escápula', d: '10 repeticiones lentas' },
-        { id: 'flexiones_inclinadas', n: 'Flexiones inclinadas suaves', d: '8–10 repeticiones' },
-        APPROACH,
+        { id: 'flexiones_inclinadas', n: 'Flexiones inclinadas suaves', d: '8 repeticiones' },
       ],
       lower: [
         { id: 'sentadilla_corporal', n: 'Sentadillas sin peso, lentas', d: '10 repeticiones' },
-        { id: 'balanceo_pierna', n: 'Balanceos de pierna', d: '10 por lado (adelante/atrás y de lado)' },
+        { id: 'balanceo_pierna', n: 'Balanceos de pierna', d: '10 por lado' },
         { id: 'puente_gluteo', n: 'Puente de glúteo', d: '10 repeticiones' },
         { id: 'movilidad_tobillo', n: 'Movilidad de tobillo: rodilla a la pared', d: '8 por lado' },
-        APPROACH,
       ],
       full: [
         { id: 'sentadilla_corporal', n: 'Sentadillas sin peso', d: '10 repeticiones' },
         { id: 'circulos_brazos', n: 'Círculos de brazos', d: '20 s' },
         { id: 'puente_gluteo', n: 'Puente de glúteo', d: '10 repeticiones' },
         { id: 'gato_vaca', n: 'Gato-vaca para la columna', d: '8 repeticiones' },
-        APPROACH,
       ],
+      after: {
+        t: '3 · Series de aproximación · 2–3 min',
+        d: '1–2 series del primer ejercicio con poco peso (o una variante más fácil si es sin peso), pocas repeticiones y sin cansarte. Luego empieza tu rutina.',
+        moves: [],
+      },
     };
   }
 
-  // Vuelta a la calma: estiramientos suaves al terminar (id = animación propia de figures.js)
   function cooldown() {
-    const nino = { id: 'postura_nino', n: 'Postura del niño', d: '30–45 s respirando lento' };
+    const nino = { id: 'postura_nino', n: 'Postura del niño', d: '30 s respirando lento' };
     return {
-      general: '3–5 min caminando suave para bajar las pulsaciones. Estira sin rebotes: tensión suave, nunca dolor.',
+      title: '🧘 Vuelta a la calma · unos 5 min',
+      general: 'Al terminar, 2 pasos seguidos. Estira sin rebotes: tensión suave, nunca dolor.',
+      before: { t: '1 · Caminar suave · 1–2 min', d: 'Hasta que la respiración vuelva a la normalidad.', moves: [] },
+      middle: '2 · Estiramientos · unos 3 min',
       upper: [
         { id: 'estiramiento_pecho', n: 'Pecho en la pared', d: '30 s por lado' },
         { id: 'estiramiento_lateral', n: 'Estiramiento lateral', d: '20 s por lado' },
@@ -320,7 +361,6 @@
         { id: 'estiramiento_cuadriceps', n: 'Cuádriceps de pie', d: '30 s por pierna' },
         { id: 'estiramiento_isquios', n: 'Isquiotibiales sentado', d: '30 s' },
         { id: 'estiramiento_gemelo', n: 'Gemelo en la pared', d: '30 s por pierna' },
-        nino,
       ],
       full: [
         { id: 'estiramiento_cuadriceps', n: 'Cuádriceps de pie', d: '30 s por pierna' },
