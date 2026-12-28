@@ -125,3 +125,7 @@ Algunas capas (XOS de Infinix/Tecno, MIUI, ColorOS…) matan el servicio VPN. `V
 
 El QR (`qr_flutter`) se guarda como PNG para imprimir y se escanea con `mobile_scanner` (ML Kit incluido en la APK, funciona sin internet).
 
+## Pasos (Android)
+
+`Steps.kt` lee `TYPE_STEP_COUNTER` (total desde que se encendió el teléfono) cada ~15 min con una alarma inexacta (`StepsReceiver`), a las 23:59:30, al reiniciar, desde el escudo (cada 5 min como mucho) y al abrir la app (`getSteps`), y suma la diferencia al día en curso (`days`, JSON fecha -> pasos, 120 días). Si el contador baja es que se reinició el teléfono. La prueba de 100 pasos usa `TYPE_STEP_DETECTOR` en vivo (`startLiveSteps` / `liveSteps`). Permiso `ACTIVITY_RECOGNITION`. En Dart, `StepsController` guarda la meta y el largo de paso (por defecto 41 % de la altura de Mi Rutina) y calcula kilómetros y racha.
+

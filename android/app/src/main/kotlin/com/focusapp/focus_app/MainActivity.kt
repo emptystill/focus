@@ -39,6 +39,8 @@ class MainActivity : FlutterActivity() {
     private var pendingAlarmSound: MethodChannel.Result? = null
     private var channel: MethodChannel? = null
     private val imageSaveCode = 4246
+    private val stepsPermissionCode = 79
+    private var pendingStepsPermission: MethodChannel.Result? = null
     private var pendingImage: MethodChannel.Result? = null
     private var pendingImageBytes: ByteArray? = null
 
@@ -235,6 +237,39 @@ class MainActivity : FlutterActivity() {
 
                 "focusCompleted" -> {
                     FocusMode.complete(this, call.argument<Boolean>("alarm") ?: true)
+                    result.success(true)
+                }
+
+                "getSteps" -> {
+                    val reply = {
+                        result.success(
+                            mapOf(
+                                "available" to Steps.available(this),
+                                "permitted" to Steps.permitted(this),
+                                "days" to Steps.days(this),
+                            ),
+                        )
+                    }
+                    Steps.schedule(this)
+                    Steps.sample(this) { reply() }
+                }
+
+                "requestStepsPermission" -> {
+                    if (Steps.permitted(this) || Build.VERSION.SDK_INT < 29) {
+                        result.success(true)
+                    } else {
+                        pendingStepsPermission?.success(false)
+                        pendingStepsPermission = result
+                        requestPermissions(arrayOf(Manifest.permission.ACTIVITY_RECOGNITION), stepsPermissionCode)
+                    }
+                }
+
+                "startLiveSteps" -> result.success(Steps.startLive(this))
+
+                "liveSteps" -> result.success(Steps.liveCount())
+
+                "stopLiveSteps" -> {
+                    Steps.stopLive(this)
                     result.success(true)
                 }
 
@@ -452,6 +487,19 @@ class MainActivity : FlutterActivity() {
             false
         } catch (_: Exception) {
             false
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == stepsPermissionCode) {
+            val ok = Steps.permitted(this)
+            if (ok) {
+                Steps.sample(this)
+                Steps.schedule(this)
+            }
+            pendingStepsPermission?.success(ok)
+            pendingStepsPermission = null
         }
     }
 

@@ -84,6 +84,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       state.refreshStatus();
       state.refreshInsights();
       state.sleep.refresh();
+      state.steps.refresh();
       final pausedAt = _pausedAt;
       _pausedAt = null;
       if (state.appLockEnabled && state.blocker.canLock && pausedAt != null && DateTime.now().difference(pausedAt) > _relockAfter) {

@@ -18,6 +18,8 @@ class BootReceiver : BroadcastReceiver() {
         FocusMode.refresh(context)
         VpnWatchdog.schedule(context)
         SleepMode.refresh(context)
+        Steps.sample(context) // el contador vuelve a 0 al reiniciar: se toma el nuevo punto de partida
+        Steps.schedule(context)
 
         val enabled = context
             .getSharedPreferences(BlockerVpnService.PREFS, Context.MODE_PRIVATE)

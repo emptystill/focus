@@ -12,7 +12,13 @@ class BodySummary {
     this.intakeDate,
     this.water = 0,
     this.protein = 0,
+    this.height,
+    this.sex,
   });
+
+  /// Altura en cm y sexo ('hombre' / 'mujer') del perfil: para el largo del paso.
+  final num? height;
+  final String? sex;
 
   final bool hasProfile;
 
@@ -41,6 +47,8 @@ class BodySummary {
         intakeDate: intake?['date'] as String?,
         water: intake?['water'] as num? ?? 0,
         protein: intake?['protein'] as num? ?? 0,
+        height: profile?['altura'] as num?,
+        sex: profile?['sexo'] as String?,
       );
     } catch (_) {
       return null;
@@ -54,6 +62,8 @@ class BodySummary {
         'intakeDate': intakeDate,
         'water': water,
         'protein': protein,
+        'height': height,
+        'sex': sex,
       };
 
   factory BodySummary.fromJson(Map<String, dynamic> j) => BodySummary(
@@ -63,6 +73,8 @@ class BodySummary {
         intakeDate: j['intakeDate'] as String?,
         water: j['water'] as num? ?? 0,
         protein: j['protein'] as num? ?? 0,
+        height: j['height'] as num?,
+        sex: j['sex'] as String?,
       );
 
   bool trainedOn(DateTime day) => workoutDates.contains(dayKey(day));

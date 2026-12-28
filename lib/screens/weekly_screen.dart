@@ -3,8 +3,10 @@ import 'package:flutter/material.dart';
 import '../data/milestones.dart';
 import '../state/app_state.dart';
 import '../state/insights.dart';
+import '../state/steps.dart';
 import '../state/weekly.dart';
 import '../theme.dart';
+import 'steps_screen.dart';
 
 const _months = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 const _letters = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
@@ -28,6 +30,26 @@ class WeeklyScreen extends StatelessWidget {
   const WeeklyScreen({super.key, required this.state});
 
   final AppState state;
+
+  int _steps(DateTime from, DateTime to) {
+    var total = 0;
+    for (var d = from; d.isBefore(to); d = DateTime(d.year, d.month, d.day + 1)) {
+      total += state.steps.on(d);
+    }
+    return total;
+  }
+
+  Widget _stepsTile(WeeklySummary s) {
+    final stride = state.steps.stride(state.body);
+    final week = _steps(s.from, s.to);
+    final before = _steps(s.from.subtract(const Duration(days: 7)), s.from);
+    return _Tile(
+      emoji: '👣',
+      label: 'Pasos · ${formatKm(StepsController.km(week, stride))}',
+      value: formatSteps(week),
+      before: formatSteps(before),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -53,6 +75,7 @@ class WeeklyScreen extends StatelessWidget {
         _Tile(emoji: '🎯', label: 'Concentración', value: _minutes(w.focusMinutes), before: _minutes(p.focusMinutes)),
       if ((state.body?.hasProfile ?? false) || w.workouts > 0)
         _Tile(emoji: '🏋️', label: 'Días de entreno', value: '${w.workouts}', before: '${p.workouts}'),
+      if (state.steps.ready) _stepsTile(s),
       if (w.blocks > 0 || p.blocks > 0)
         _Tile(emoji: '🛡️', label: 'Bloqueos', value: '${w.blocks}', before: '${p.blocks}'),
     ];

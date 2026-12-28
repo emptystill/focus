@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../data/quotes.dart';
 import '../state/app_state.dart';
+import '../state/steps.dart';
 import '../theme.dart';
 import '../utils/format.dart';
 import '../widgets/streak_ring.dart';
@@ -9,6 +10,7 @@ import 'checkin.dart';
 import 'reasons_screen.dart';
 import 'settings_screen.dart';
 import 'sleep_screen.dart';
+import 'steps_screen.dart';
 import 'sos_screen.dart';
 import 'update_sheet.dart';
 
@@ -140,6 +142,44 @@ class HomeScreen extends StatelessWidget {
               ),
             ),
           ),
+          if (state.steps.supported) ...[
+            const SizedBox(height: 8),
+            ListenableBuilder(
+              listenable: state.steps,
+              builder: (context, _) {
+                final st = state.steps;
+                final today = st.on(state.now);
+                final sub = !st.loaded || st.ready
+                    ? '${formatSteps(today)} de ${formatSteps(st.goal)} · '
+                        '${formatKm(StepsController.km(today, st.stride(state.body)))}'
+                    : 'Cuenta tus pasos y kilómetros con el sensor del teléfono.';
+                return Card(
+                  child: ListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
+                    leading: const Icon(Icons.directions_walk),
+                    title: const Text('Pasos de hoy'),
+                    subtitle: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(sub),
+                        if (st.ready) ...[
+                          const SizedBox(height: 6),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(4),
+                            child: LinearProgressIndicator(value: (today / st.goal).clamp(0.0, 1.0), minHeight: 6),
+                          ),
+                        ],
+                      ],
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(builder: (_) => StepsScreen(state: state)),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ],
           if (state.sleep.supported) ...[
             const SizedBox(height: 8),
             ListenableBuilder(

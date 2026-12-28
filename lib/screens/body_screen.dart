@@ -7,6 +7,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 
 import '../state/app_state.dart';
+import '../state/steps.dart';
+import 'steps_screen.dart';
 
 /// Pestaña "Cuerpo": la app Mi Rutina (rutinas de gimnasio y nutrición)
 /// integrada dentro de Focus (tool/sync_rutina.py la copia con los colores de Focus).
@@ -205,6 +207,7 @@ return true;
             duration: const Duration(milliseconds: 200),
             child: _inWorkout ? const SizedBox(width: double.infinity) : _sectionBar(context),
           ),
+          if (!_inWorkout) _stepsBar(context),
           Expanded(
             child: InAppWebView(
               initialUrlRequest: URLRequest(url: WebUri(_url)),
@@ -249,6 +252,41 @@ return true;
       ),
     );
   }
+
+  /// Pasos de hoy encima de la rutina: toca para ver el detalle.
+  Widget _stepsBar(BuildContext context) => ListenableBuilder(
+        listenable: widget.state.steps,
+        builder: (context, _) {
+          final st = widget.state.steps;
+          if (!st.ready) return const SizedBox.shrink();
+          final theme = Theme.of(context);
+          final today = st.on(DateTime.now());
+          final km = StepsController.km(today, st.stride(widget.state.body));
+          return InkWell(
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => StepsScreen(state: widget.state)),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
+              child: Row(
+                children: [
+                  Icon(Icons.directions_walk, size: 18, color: theme.colorScheme.primary),
+                  const SizedBox(width: 6),
+                  Text('${formatSteps(today)} / ${formatSteps(st.goal)} pasos · ${formatKm(km)}',
+                      style: theme.textTheme.labelLarge),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(3),
+                      child: LinearProgressIndicator(value: (today / st.goal).clamp(0.0, 1.0), minHeight: 5),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      );
 
   Widget _sectionBar(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;

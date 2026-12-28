@@ -202,6 +202,31 @@ class BlockerService {
     return ok ?? false;
   }
 
+  // ---------- Pasos (Android) ----------
+
+  /// {available, permitted, days (JSON fecha -> pasos)} tras leer el contador.
+  Future<Map<dynamic, dynamic>?> getSteps() async {
+    if (!isSupported || isWindows) return null;
+    return _safe(() => _channel.invokeMethod<Map<dynamic, dynamic>>('getSteps'));
+  }
+
+  Future<bool> requestStepsPermission() async {
+    if (!isSupported || isWindows) return false;
+    return await _safe(() => _channel.invokeMethod<bool>('requestStepsPermission')) ?? false;
+  }
+
+  Future<bool> startLiveSteps() async {
+    if (!isSupported || isWindows) return false;
+    return await _safe(() => _channel.invokeMethod<bool>('startLiveSteps')) ?? false;
+  }
+
+  Future<int> liveSteps() async => await _safe(() => _channel.invokeMethod<int>('liveSteps')) ?? 0;
+
+  Future<void> stopLiveSteps() async {
+    if (!isSupported || isWindows) return;
+    await _safe(() => _channel.invokeMethod<bool>('stopLiveSteps'));
+  }
+
   // ---------- Sueño (Android) ----------
 
   bool get _android => isSupported && !isWindows;

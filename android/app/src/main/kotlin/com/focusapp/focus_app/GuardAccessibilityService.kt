@@ -78,6 +78,7 @@ class GuardAccessibilityService : AccessibilityService() {
         val pkg = event.packageName?.toString() ?: return
         // Si el teléfono cerró la VPN, se vuelve a encender (como mucho cada 30 s).
         VpnWatchdog.check(this, throttle = true)
+        Steps.sampleThrottled(this)
         if (pkg == packageName) return
 
         // Despertador sonando: siempre de vuelta a la pantalla de la alarma.
