@@ -42,6 +42,14 @@
       why: 'La clásica división empuje/tirón/pierna repetida dos veces: alto volumen y frecuencia 2 por músculo. Exige buen descanso y alimentación; por eso es más adecuada para niveles intermedio/avanzado.' },
   };
 
+  // Días de la semana. p.inicio (0 = lunes … 6 = domingo) mueve toda la semana
+  // manteniendo los descansos entre sesiones: 3 días desde el viernes = vie, dom, mar.
+  const WEEKDAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+  function weekdayOf(name, inicio) {
+    const start = Number(inicio) || 0;
+    return WEEKDAYS[(WEEKDAYS.indexOf(name) + start) % 7];
+  }
+
   // ---------- Estilo de cada objetivo ----------
   // Ejercicios preferidos por objetivo: se eligen primero cuando están disponibles.
   const GOAL_PREF = {
@@ -241,7 +249,7 @@
           a.rest = `sin descanso → ${letter}2`; a.restSec = 15;
         }
       }
-      return { key, name: tpl.name, type: tpl.type, weekday: split.week[di], exercises };
+      return { key, name: tpl.name, type: tpl.type, weekday: weekdayOf(split.week[di], p.inicio), exercises };
     });
     const w = cycle.week - 1;
     const phase = {
@@ -593,7 +601,7 @@
     return { meals, ...tot };
   }
 
-  const API = { generatePlan, nutrition, recommendGoal, mealPlan, LABELS, SPLITS, candidates };
+  const API = { generatePlan, nutrition, recommendGoal, mealPlan, LABELS, SPLITS, candidates, WEEKDAYS };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   else root.GymLogic = API;
 })(typeof window !== 'undefined' ? window : globalThis);

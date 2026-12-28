@@ -1,5 +1,5 @@
 (function () {
-  const { generatePlan, nutrition, recommendGoal, mealPlan, LABELS } = window.GymLogic;
+  const { generatePlan, nutrition, recommendGoal, mealPlan, LABELS, WEEKDAYS } = window.GymLogic;
   const KEY = 'mirutina_v1';
   const APP_VERSION = 'Focus 27/12/2026'; // build.py pone aquí la fecha y hora de publicación
 
@@ -61,7 +61,7 @@
   }
 
   function renderPerfil() {
-    const p = state.profile || { sexo: '', nivel: 'principiante', objetivo: '', dias: 3, duracion: 60, lugar: 'gym', actividad: 'sedentaria', lesiones: [] };
+    const p = state.profile || { sexo: '', nivel: 'principiante', objetivo: '', dias: 3, inicio: 0, duracion: 60, lugar: 'gym', actividad: 'sedentaria', lesiones: [] };
     const les = p.lesiones || [];
     $('#tab-perfil').innerHTML = `
       ${state.profile ? '' : `<div class="card hero"><h3>¡Bienvenido! 💪</h3><p class="muted">Responde estas preguntas y te armamos una rutina, un plan de calorías y macros a tu medida. Todo es gratis y tus datos se guardan solo en tu teléfono.</p></div>`}
@@ -86,6 +86,8 @@
         <div class="field"><span class="label">Objetivo principal</span>${seg('objetivo', [['grasa', 'Perder grasa'], ['musculo', 'Ganar músculo'], ['fuerza', 'Ganar fuerza'], ['salud', 'Salud general']], p.objetivo)}</div>
         <div class="field"><span class="label">Experiencia entrenando</span>${seg('nivel', [['principiante', 'Menos de 6 meses'], ['intermedio', '6 meses – 2 años'], ['avanzado', 'Más de 2 años']], p.nivel)}</div>
         <div class="field"><span class="label">Días por semana</span>${seg('dias', [[2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6']], p.dias)}</div>
+        <div class="field"><span class="label">Empiezo la semana el</span>${seg('inicio', WEEKDAYS.map((d, i) => [i, d.slice(0, 3)]), p.inicio ?? 0)}
+          <span class="muted small">Los demás días se acomodan dejando los descansos entre sesiones.</span></div>
         <div class="field"><span class="label">Tiempo por sesión</span>${seg('duracion', [[30, '30 min'], [45, '45 min'], [60, '60 min'], [75, '75+ min']], p.duracion)}</div>
         <div class="field"><span class="label">¿Dónde entrenas?</span>${seg('lugar', [['gym', 'Gimnasio'], ['mancuernas', 'Casa con mancuernas'], ['corporal', 'Sin equipo']], p.lugar)}</div>
         <div class="field seg"><label><input type="checkbox" name="barra" ${p.barra ? 'checked' : ''}>Tengo barra de dominadas</label></div>
@@ -132,7 +134,7 @@
       sexo: fd.get('sexo'), edad: num('edad'), altura: num('altura'), peso: num('peso'),
       cintura: num('cintura'), cuello: num('cuello'), cadera: num('cadera'),
       objetivo: fd.get('objetivo'), nivel: fd.get('nivel'),
-      dias: Number(fd.get('dias')), duracion: Number(fd.get('duracion')),
+      dias: Number(fd.get('dias')), inicio: Number(fd.get('inicio') || 0), duracion: Number(fd.get('duracion')),
       lugar: fd.get('lugar'), barra: fd.get('barra') === 'on',
       actividad: fd.get('actividad'), lesiones: fd.getAll('lesiones'),
     };
