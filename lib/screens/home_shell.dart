@@ -7,11 +7,13 @@ import '../state/app_state.dart';
 import 'home_screen.dart';
 import 'progress_screen.dart';
 import 'protection_screen.dart';
+import 'sleep_screen.dart';
 import 'body_screen.dart';
 import 'checkin.dart';
 import 'focus_screen.dart';
 import 'sos_screen.dart';
 import 'update_sheet.dart';
+import 'wake_screen.dart';
 import 'weekly_screen.dart';
 
 class HomeShell extends StatefulWidget {
@@ -44,6 +46,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     state.blocker.listenLaunchActions(_consumeLaunchAction);
     state.trainNowRequests.addListener(_goToBody);
+    state.sleep.addListener(_onSleepChanged);
     if (DesktopShell.isDesktop) {
       DesktopShell.instance.onSos = () {
         if (mounted && !_locked) openSos(context, state);
@@ -68,6 +71,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     state.trainNowRequests.removeListener(_goToBody);
+    state.sleep.removeListener(_onSleepChanged);
     super.dispose();
   }
 
@@ -79,6 +83,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     } else if (lifecycle == AppLifecycleState.resumed) {
       state.refreshStatus();
       state.refreshInsights();
+      state.sleep.refresh();
       final pausedAt = _pausedAt;
       _pausedAt = null;
       if (state.appLockEnabled && state.blocker.canLock && pausedAt != null && DateTime.now().difference(pausedAt) > _relockAfter) {
@@ -123,6 +128,16 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       } else {
         _openCheckIn(action);
       }
+      return;
+    }
+    if (action == 'wake') {
+      await state.sleep.refresh(); // la pantalla de la alarma aparece sola
+      return;
+    }
+    if (action == 'sleep') {
+      Navigator.of(context).popUntil((r) => r.isFirst);
+      setState(() => _index = 0);
+      if (!_locked) Navigator.of(context).push(MaterialPageRoute(builder: (_) => SleepScreen(state: state)));
       return;
     }
     if (action == 'focus') {
@@ -198,8 +213,34 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     }
   }
 
+  String? _lastRinging;
+
+  /// Al apagar la alarma, un mensaje de buenos días.
+  void _onSleepChanged() {
+    final now = state.sleep.ringing;
+    final before = _lastRinging;
+    _lastRinging = now;
+    if (before == now || !mounted) return;
+    // Cierra lo que esté abierto encima para que se vea la alarma.
+    if (now != null) Navigator.of(context).popUntil((r) => r.isFirst);
+    setState(() {});
+    if (now != null) return;
+    final text = before == 'wake'
+        ? '☀️ ¡Buenos días! En 5 minutos te preguntaré si sigues despierto.'
+        : before == 'check'
+            ? '¡Buen día! Mañana cumplida.'
+            : null;
+    if (text != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    // El despertador va por encima de todo, también del bloqueo con huella.
+    if (state.sleep.ringing != null) return WakeScreen(state: state);
     if (_locked) return _LockView(onUnlock: _unlock);
 
     return ListenableBuilder(

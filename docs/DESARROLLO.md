@@ -114,3 +114,14 @@ android/app/src/main/kotlin/com/focusapp/focus_app/
 ## Vigilante de la VPN (Android)
 
 Algunas capas (XOS de Infinix/Tecno, MIUI, ColorOS…) matan el servicio VPN. `VpnWatchdog.kt` lo comprueba con una alarma exacta cada 10 min (se programa al iniciar o parar la VPN y al reiniciar) y en los eventos del escudo de accesibilidad (como mucho una vez por minuto). Si la protección debería estar activa y la VPN no corre, la vuelve a encender si el permiso sigue concedido (`VpnService.prepare() == null`) y suma el reinicio; si no puede, notifica "La protección se apagó" (id 1005). `getStatus` devuelve `batteryOk`, `restarts` y `maker`; Protección muestra la tarjeta de batería e inicio automático (`openAutostart` abre Phone Master en Transsion o la pantalla del fabricante, con la información de la app como respaldo). El escudo ya no frena la pantalla "VPN siempre activa": activarla ayuda.
+
+## Sueño (Android)
+
+`SleepController` (`lib/state/sleep.dart`) guarda el horario y aplica la regla de la espera: `SleepSettings.isWeaker` decide si un cambio relaja el horario (apagar, acostarse o levantarse más tarde, quitar días, permitir apps) y entonces queda pendiente 45 min más 10 para confirmarlo. Lo aprobado va a `SleepMode.kt` (canal `setSleepConfig`):
+
+- **Modo noche**: la noche que termina en la próxima alarma (`nextWake`). El escudo manda al inicio con un aviso al abrir cualquier app con icono que no sea lo esencial (inicio, marcador y SMS predeterminados, teclado, reloj, Ajustes) ni esté en `allow`. Notificación 30 min antes y fija durante la noche.
+- **Despertador**: `setAlarmClock` → `SleepReceiver` → `WakeAlarmService` (servicio en primer plano `specialUse`): tono de alarma en bucle, volumen de alarma al máximo cada 2 s, vibración y notificación a pantalla completa que abre `MainActivity` encima del bloqueo (`showOverLock`). Mientras suena, el escudo devuelve a Focus desde cualquier otra app. Se apaga con `submitWakeCode` (contenido del QR o código de respaldo); 5 min después suena otra vez para "Estoy despierto". Sin respuesta, para a los 30 min y cuenta como no cumplida. Si el teléfono se reinicia mientras suena, vuelve a sonar.
+- **Registro**: una entrada por mañana (alarma, apagado, confirmación, intentos de abrir apps esa noche); `getSleepState` lo devuelve junto con el estado.
+
+El QR (`qr_flutter`) se guarda como PNG para imprimir y se escanea con `mobile_scanner` (ML Kit incluido en la APK, funciona sin internet).
+

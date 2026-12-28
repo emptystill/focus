@@ -13,6 +13,8 @@
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <!-- Pedir que el ahorro de batería no cierre la VPN (Infinix, Xiaomi, Oppo…). -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- Despertador: pantalla de la alarma encima del bloqueo. -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission
         android:name="android.permission.SCHEDULE_EXACT_ALARM"
         android:maxSdkVersion="32" />
@@ -100,6 +102,25 @@
         <receiver
             android:name=".VpnWatchdogReceiver"
             android:exported="false" />
+
+        <!-- Sueño: modo noche y despertador (se reprograman si cambia la hora). -->
+        <receiver
+            android:name=".SleepReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
+        <service
+            android:name=".WakeAlarmService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Despertador que suena hasta escanear un codigo" />
+        </service>
 
         <receiver
             android:name=".StreakWidget"

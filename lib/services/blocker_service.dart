@@ -202,6 +202,42 @@ class BlockerService {
     return ok ?? false;
   }
 
+  // ---------- Sueño (Android) ----------
+
+  bool get _android => isSupported && !isWindows;
+
+  Future<void> setSleepConfig(String json) async {
+    if (!_android) return;
+    await _safe(() => _channel.invokeMethod<bool>('setSleepConfig', {'json': json}));
+  }
+
+  Future<Map<dynamic, dynamic>?> getSleepState() async {
+    if (!_android) return null;
+    return _safe(() => _channel.invokeMethod<Map<dynamic, dynamic>>('getSleepState'));
+  }
+
+  /// true si es tu código y la alarma se apagó.
+  Future<bool> submitWakeCode(String code) async {
+    if (!_android) return false;
+    return await _safe(() => _channel.invokeMethod<bool>('submitWakeCode', {'code': code})) ?? false;
+  }
+
+  Future<void> confirmAwake() async {
+    if (!_android) return;
+    await _safe(() => _channel.invokeMethod<bool>('confirmAwake'));
+  }
+
+  Future<void> openFullScreenSettings() async {
+    if (!_android) return;
+    await _safe(() => _channel.invokeMethod<bool>('openFullScreenSettings'));
+  }
+
+  /// Android: el usuario elige dónde guardar la imagen. false si canceló o falló.
+  Future<bool> saveImage(Uint8List bytes, String fileName) async {
+    if (!_android) return false;
+    return await _safe(() => _channel.invokeMethod<bool>('saveImage', {'bytes': bytes, 'fileName': fileName})) ?? false;
+  }
+
   // ---------- Sonido de la alarma ----------
 
   /// Android: nombre del tono elegido para la alarma del modo concentración.

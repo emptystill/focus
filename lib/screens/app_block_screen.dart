@@ -47,6 +47,17 @@ class AppBlockScreen extends StatelessWidget {
                     ),
                   ),
                 ),
+              if (state.sleep.settings.enabled)
+                const Card(
+                  child: ListTile(
+                    leading: Icon(Icons.bedtime_outlined),
+                    title: Text('Horario nocturno'),
+                    subtitle: Text('Usa tu horario de Sueño (Inicio › Sueño).\n'
+                        'Las apps marcadas "Solo de noche" se bloquean en ese horario.'),
+                    isThreeLine: true,
+                  ),
+                )
+              else
               Card(
                 child: ListTile(
                   leading: const Icon(Icons.bedtime_outlined),

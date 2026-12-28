@@ -8,6 +8,7 @@ import '../widgets/streak_ring.dart';
 import 'checkin.dart';
 import 'reasons_screen.dart';
 import 'settings_screen.dart';
+import 'sleep_screen.dart';
 import 'sos_screen.dart';
 import 'update_sheet.dart';
 
@@ -139,6 +140,38 @@ class HomeScreen extends StatelessWidget {
               ),
             ),
           ),
+          if (state.sleep.supported) ...[
+            const SizedBox(height: 8),
+            ListenableBuilder(
+              listenable: state.sleep,
+              builder: (context, _) {
+                final sl = state.sleep;
+                final st = sl.status;
+                final s = sl.settings;
+                String sub;
+                if (!s.enabled) {
+                  sub = 'Modo noche y un despertador que solo se apaga levantándote a escanear tu código.';
+                } else if (st.nightActive && st.nightUntil != null) {
+                  sub = 'Modo noche activo hasta las ${formatMinutes(st.nightUntil!.hour * 60 + st.nightUntil!.minute)}.';
+                } else {
+                  sub = 'A dormir a las ${formatMinutes(s.bed)} · despertar a las ${formatMinutes(s.wake)}'
+                      '${sl.streak > 0 ? ' · 🔥 ${sl.streak}' : ''}';
+                }
+                return Card(
+                  child: ListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
+                    leading: const Icon(Icons.bedtime_outlined),
+                    title: const Text('Sueño'),
+                    subtitle: Text(sub),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(builder: (_) => SleepScreen(state: state)),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ],
           const SizedBox(height: 24),
           Center(
             child: TextButton(

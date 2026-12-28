@@ -38,6 +38,9 @@ class MainActivity : FlutterActivity() {
     private val alarmSoundCode = 4245
     private var pendingAlarmSound: MethodChannel.Result? = null
     private var channel: MethodChannel? = null
+    private val imageSaveCode = 4246
+    private var pendingImage: MethodChannel.Result? = null
+    private var pendingImageBytes: ByteArray? = null
 
     /** Acción pendiente al abrir la app desde una notificación (p. ej. abrir el SOS). */
     private var launchAction: String? = null
@@ -45,6 +48,7 @@ class MainActivity : FlutterActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         launchAction = intent?.getStringExtra(EXTRA_ACTION)
+        showOverLock(launchAction == "wake")
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
@@ -57,6 +61,7 @@ class MainActivity : FlutterActivity() {
         setIntent(intent)
         intent.getStringExtra(EXTRA_ACTION)?.let {
             launchAction = it
+            if (it == "wake") showOverLock(true)
             channel?.invokeMethod("launchActionAvailable", null)
         }
     }
@@ -233,6 +238,54 @@ class MainActivity : FlutterActivity() {
                     result.success(true)
                 }
 
+                "setSleepConfig" -> {
+                    SleepMode.save(this, call.argument<String>("json"))
+                    result.success(true)
+                }
+
+                "getSleepState" -> {
+                    val s = SleepMode.status(this)
+                    if (s["ringing"] == null) showOverLock(false)
+                    result.success(s)
+                }
+
+                "submitWakeCode" -> {
+                    val ok = SleepMode.submitCode(this, call.argument<String>("code") ?: "")
+                    if (ok) showOverLock(false)
+                    result.success(ok)
+                }
+
+                "confirmAwake" -> {
+                    val ok = SleepMode.confirmAwake(this)
+                    if (ok) showOverLock(false)
+                    result.success(ok)
+                }
+
+                "openFullScreenSettings" -> {
+                    try {
+                        if (Build.VERSION.SDK_INT >= 34) {
+                            startActivity(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:$packageName")))
+                        } else {
+                            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                        }
+                    } catch (_: Exception) {
+                        startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                    }
+                    result.success(true)
+                }
+
+                "saveImage" -> {
+                    pendingImage?.success(false)
+                    pendingImage = result
+                    pendingImageBytes = call.argument<ByteArray>("bytes")
+                    val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "image/png"
+                        putExtra(Intent.EXTRA_TITLE, call.argument<String>("fileName") ?: "focus-qr.png")
+                    }
+                    startActivityForResult(intent, imageSaveCode)
+                }
+
                 "setFocusSession" -> {
                     FocusMode.save(this, call.argument<String>("json"))
                     result.success(true)
@@ -365,6 +418,19 @@ class MainActivity : FlutterActivity() {
 
     private fun prefs() = getSharedPreferences(BlockerVpnService.PREFS, Context.MODE_PRIVATE)
 
+    /** Solo mientras suena el despertador Focus se muestra encima del bloqueo. */
+    private fun showOverLock(on: Boolean) {
+        if (Build.VERSION.SDK_INT >= 27) {
+            setShowWhenLocked(on)
+            setTurnScreenOn(on)
+        } else {
+            @Suppress("DEPRECATION")
+            val flags = android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
+                android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+            if (on) window.addFlags(flags) else window.clearFlags(flags)
+        }
+    }
+
     /** Gestor de inicio automático del fabricante; si no existe, la información de la app. */
     private fun openAutostart(): Boolean {
         val candidates = listOf(
@@ -410,6 +476,23 @@ class MainActivity : FlutterActivity() {
             val isDefault = uri != null && uri == Settings.System.DEFAULT_ALARM_ALERT_URI
             FocusMode.setAlarmSound(this, uri, isDefault)
             result.success(FocusMode.alarmSoundTitle(this))
+        }
+        if (requestCode == imageSaveCode) {
+            val result = pendingImage ?: return
+            pendingImage = null
+            val bytes = pendingImageBytes
+            pendingImageBytes = null
+            val uri = if (resultCode == Activity.RESULT_OK) data?.data else null
+            if (uri == null || bytes == null) {
+                result.success(false)
+                return
+            }
+            val ok = try {
+                contentResolver.openOutputStream(uri)?.use { it.write(bytes) } != null
+            } catch (_: Exception) {
+                false
+            }
+            result.success(ok)
         }
         if (requestCode == backupSaveCode || requestCode == backupOpenCode) {
             val result = pendingBackup ?: return

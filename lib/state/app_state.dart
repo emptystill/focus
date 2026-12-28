@@ -13,6 +13,7 @@ import '../services/updater.dart';
 import 'body.dart';
 import 'focus_controller.dart';
 import 'insights.dart';
+import 'sleep.dart';
 import 'weekly.dart';
 
 /// Hitos de la racha, en días.
@@ -72,7 +73,12 @@ class BackupInfo {
 /// Estado global de la app: racha, recaídas, tentaciones superadas,
 /// protección y la espera obligatoria para desactivarla.
 class AppState extends ChangeNotifier {
-  AppState._(this._prefs, this.blocker) : focus = FocusController(_prefs, blocker);
+  AppState._(this._prefs, this.blocker) : focus = FocusController(_prefs, blocker) {
+    sleep = SleepController(_prefs, blocker, onSchedule: (bed, wake) => unawaited(setNightSchedule(bed, wake)));
+  }
+
+  /// Sueño: modo noche y despertador con QR (Android).
+  late final SleepController sleep;
 
   /// Modo concentración (solo Windows).
   final FocusController focus;
@@ -116,6 +122,7 @@ class AppState extends ChangeNotifier {
     unawaited(state.blocker.updateWidget(state.streakStart));
     unawaited(state._syncGuard());
     unawaited(state.refreshInsights());
+    unawaited(state.sleep.start());
     unawaited(state._autoCheckUpdates());
     unawaited(state.blocker.setUpdateCheck(state.autoUpdateCheck));
     // En Windows Focus vive días en la bandeja: se vuelve a mirar cada tanto.
@@ -348,6 +355,8 @@ class AppState extends ChangeNotifier {
       now = DateTime.now();
       _ticks++;
       _expireDisableRequestIfNeeded();
+      sleep.expireIfNeeded(now);
+      if (_ticks % 30 == 0) unawaited(sleep.refresh());
       if (_ticks % 5 == 0) unawaited(refreshStatus());
       clock.value = now;
       // Al cambiar de día (o de franja mañana/noche) sí se actualiza todo.
@@ -369,6 +378,7 @@ class AppState extends ChangeNotifier {
     _ticker?.cancel();
     _updateTimer?.cancel();
     focus.dispose();
+    sleep.dispose();
     clock.dispose();
     trainNowRequests.dispose();
     super.dispose();

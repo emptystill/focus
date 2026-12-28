@@ -80,6 +80,20 @@ class GuardAccessibilityService : AccessibilityService() {
         VpnWatchdog.check(this, throttle = true)
         if (pkg == packageName) return
 
+        // Despertador sonando: siempre de vuelta a la pantalla de la alarma.
+        if (SleepMode.ringKind(this) != null) {
+            if (!SleepMode.allowedWhileRinging(this, pkg)) {
+                backToAlarm()
+            }
+            return
+        }
+
+        // Modo noche: solo lo esencial hasta la hora de despertar.
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && SleepMode.blocksPackage(this, pkg)) {
+            nightBlock()
+            return
+        }
+
         // Modo concentración: funciona aunque la protección esté apagada.
         if (FocusMode.isBlocking(this) && checkFocus(pkg, event.eventType)) return
 
@@ -186,6 +200,30 @@ class GuardAccessibilityService : AccessibilityService() {
             }
         }
         return false
+    }
+
+    private fun backToAlarm() {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastBlock < 1200) return
+        lastBlock = now
+        try {
+            startActivity(
+                Intent(this, MainActivity::class.java)
+                    .putExtra(MainActivity.EXTRA_ACTION, "wake")
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
+            )
+        } catch (_: Exception) {
+            performGlobalAction(GLOBAL_ACTION_HOME)
+        }
+    }
+
+    private fun nightBlock() {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastBlock < 1500) return
+        lastBlock = now
+        SleepMode.countBlocked(this)
+        performGlobalAction(GLOBAL_ACTION_HOME)
+        Toast.makeText(this, "🌙 Modo noche: hora de descansar. El teléfono vuelve a la normalidad a las ${SleepMode.nightUntilText(this)}.", Toast.LENGTH_LONG).show()
     }
 
     /** Sale al inicio con un aviso corto. No abre el SOS: no es un impulso, es una distracción. */
