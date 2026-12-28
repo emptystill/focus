@@ -40,6 +40,49 @@ void main() {
     expect(state.customDomains, contains('ejemplo-a.com'));
   });
 
+  test('copia: el horario de Sueño no se relaja sin la espera', () async {
+    SharedPreferences.setMockInitialValues({});
+    final state = await AppState.create();
+    addTearDown(state.dispose);
+
+    // Copia hecha con Sueño apagado.
+    final oldBackup = await state.exportBackup();
+
+    // Después: Sueño activado con alarma a las 6:30 y meta de pasos.
+    final on = state.sleep.settings.copyWith(enabled: true, wake: 6 * 60 + 30);
+    await state.sleep.update(on);
+    await state.steps.setGoal(10000);
+    final code = state.sleep.settings.code;
+
+    expect(await state.restoreBackup(oldBackup), isTrue);
+    // La copia lo apagaría: queda en espera, el horario actual sigue.
+    expect(state.sleep.settings.enabled, isTrue);
+    expect(state.sleep.settings.wake, 6 * 60 + 30);
+    expect(state.sleep.pending?.enabled, isFalse);
+    expect(state.sleep.settings.code, code);
+    // La meta de pasos sí vuelve a la de la copia (no es protección).
+    expect(state.steps.goal, 8000);
+  });
+
+  test('copia: en un teléfono nuevo, Sueño se restaura con el mismo QR', () async {
+    SharedPreferences.setMockInitialValues({});
+    final a = await AppState.create();
+    addTearDown(a.dispose);
+    await a.sleep.update(a.sleep.settings.copyWith(enabled: true, bed: 22 * 60));
+    final code = a.sleep.settings.code;
+    final backup = await a.exportBackup();
+
+    SharedPreferences.setMockInitialValues({});
+    final b = await AppState.create();
+    addTearDown(b.dispose);
+    expect(b.sleep.settings.enabled, isFalse);
+    expect(await b.restoreBackup(backup), isTrue);
+    expect(b.sleep.settings.enabled, isTrue);
+    expect(b.sleep.settings.bed, 22 * 60);
+    expect(b.sleep.settings.code, code, reason: 'el QR impreso sigue sirviendo');
+    expect(b.sleep.pending, isNull);
+  });
+
   test('rechaza archivos que no son copias de Focus', () async {
     SharedPreferences.setMockInitialValues({});
     final state = await AppState.create();

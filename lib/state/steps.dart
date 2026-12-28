@@ -10,9 +10,18 @@ import 'insights.dart' show dayKey;
 /// Pasos del día con el contador del teléfono (Android), meta y kilómetros.
 class StepsController extends ChangeNotifier {
   StepsController(this._prefs, this._blocker) {
+    reload();
+  }
+
+  /// Vuelve a leer la meta y el largo de paso (p. ej. tras restaurar una copia).
+  void reload() {
     goal = _prefs.getInt(_kGoal) ?? 8000;
     strideOverride = _prefs.getInt(_kStride);
+    notifyListeners();
   }
+
+  /// Para la copia de seguridad.
+  String get daysJson => jsonEncode(days);
 
   static const _kGoal = 'steps_goal';
   static const _kStride = 'steps_stride_cm';

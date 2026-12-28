@@ -210,6 +210,12 @@ class BlockerService {
     return _safe(() => _channel.invokeMethod<Map<dynamic, dynamic>>('getSteps'));
   }
 
+  /// Restaurar una copia: pasos por día y registro de mañanas (se combinan con lo actual).
+  Future<void> importNativeBackup({String? steps, String? sleepLog}) async {
+    if (!isSupported || isWindows) return;
+    await _safe(() => _channel.invokeMethod<bool>('importNativeBackup', {'steps': steps, 'sleepLog': sleepLog}));
+  }
+
   Future<bool> requestStepsPermission() async {
     if (!isSupported || isWindows) return false;
     return await _safe(() => _channel.invokeMethod<bool>('requestStepsPermission')) ?? false;

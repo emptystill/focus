@@ -752,6 +752,9 @@ class AppState extends ChangeNotifier {
     _kUpdateNotified,
   };
 
+  /// Se guardan en la copia pero se restauran aparte, con sus propias reglas.
+  static const _restoredApart = SleepController.backupKeys;
+
   DateTime? get lastBackup {
     final v = _prefs.getString(_kLastBackup);
     return v == null ? null : DateTime.tryParse(v);
@@ -773,12 +776,16 @@ class AppState extends ChangeNotifier {
     try {
       rutina = await exportRutina?.call();
     } catch (_) {}
+    // Pasos y mañanas viven en la parte nativa (Android).
+    if (steps.supported) await steps.refresh();
+    if (sleep.supported) await sleep.refresh();
     return jsonEncode({
       'app': _backupApp,
       'version': _backupVersion,
       'created': DateTime.now().toIso8601String(),
       'prefs': prefs,
       'rutina': rutina,
+      if (steps.supported) 'native': {'steps': steps.daysJson, 'sleepLog': sleep.logJson},
     });
   }
 
@@ -822,10 +829,10 @@ class AppState extends ChangeNotifier {
     final keepApps = Map.of(blockedApps);
 
     for (final k in _prefs.getKeys().toList()) {
-      if (!_notRestored.contains(k)) await _prefs.remove(k);
+      if (!_notRestored.contains(k) && !_restoredApart.contains(k)) await _prefs.remove(k);
     }
     for (final e in incoming.entries) {
-      if (_notRestored.contains(e.key) || e.value is! Map) continue;
+      if (_notRestored.contains(e.key) || _restoredApart.contains(e.key) || e.value is! Map) continue;
       final v = e.value as Map<String, dynamic>;
       if (v.containsKey('s')) await _prefs.setString(e.key, v['s'] as String);
       if (v.containsKey('i')) await _prefs.setInt(e.key, (v['i'] as num).toInt());
@@ -840,6 +847,16 @@ class AppState extends ChangeNotifier {
     blockedApps = {...blockedApps, ...keepApps};
     await _prefs.setStringList(_kCustom, customDomains);
     await _saveGuard();
+
+    // Sueño: nunca baja el horario sin la espera de 45 min.
+    await sleep.restore((incoming['sleep_settings'] as Map?)?['s'] as String?);
+    steps.reload();
+    final native = data['native'];
+    if (native is Map) {
+      await blocker.importNativeBackup(steps: native['steps'] as String?, sleepLog: native['sleepLog'] as String?);
+      await steps.refresh();
+      await sleep.refresh();
+    }
 
     final rutina = data['rutina'];
     if (rutina is String) {

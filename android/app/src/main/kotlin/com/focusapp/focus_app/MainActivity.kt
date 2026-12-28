@@ -254,6 +254,12 @@ class MainActivity : FlutterActivity() {
                     Steps.sample(this) { reply() }
                 }
 
+                "importNativeBackup" -> {
+                    call.argument<String>("steps")?.let { Steps.importDays(this, it) }
+                    call.argument<String>("sleepLog")?.let { SleepMode.importLog(this, it) }
+                    result.success(true)
+                }
+
                 "requestStepsPermission" -> {
                     if (Steps.permitted(this) || Build.VERSION.SDK_INT < 29) {
                         result.success(true)

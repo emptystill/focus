@@ -467,6 +467,38 @@ object SleepMode {
         writeLog(c, a)
     }
 
+    /** Restaurar una copia: se añaden las mañanas que no estén ya (por día). */
+    fun importLog(c: Context, json: String) {
+        val incoming = try {
+            JSONArray(json)
+        } catch (_: Exception) {
+            return
+        }
+        val current = readLog(c)
+        val byDay = sortedMapOf<String, JSONObject>()
+        for (i in 0 until incoming.length()) {
+            val o = incoming.optJSONObject(i) ?: continue
+            val day = o.optString("day")
+            if (day.isEmpty()) continue
+            // "blocked" y "onTime" se calculan al leer: se guardan los intentos aparte.
+            val blocked = o.optInt("blocked", 0)
+            if (blocked > 0) {
+                val key = "blocked_$day"
+                prefs(c).edit().putInt(key, maxOf(blocked, prefs(c).getInt(key, 0))).apply()
+            }
+            o.remove("blocked")
+            o.remove("onTime")
+            byDay[day] = o
+        }
+        for (i in 0 until current.length()) {
+            val o = current.getJSONObject(i)
+            byDay[o.optString("day")] = o // lo del teléfono manda
+        }
+        val merged = JSONArray()
+        byDay.values.forEach { merged.put(it) }
+        writeLog(c, merged)
+    }
+
     /** Mañanas registradas con los intentos de abrir apps esa noche. */
     fun log(c: Context): String {
         val a = readLog(c)

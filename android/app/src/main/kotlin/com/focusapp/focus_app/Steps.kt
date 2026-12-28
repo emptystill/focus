@@ -113,6 +113,26 @@ object Steps {
 
     fun days(c: Context): String = prefs(c).getString(KEY_DAYS, "{}") ?: "{}"
 
+    /** Restaurar una copia: por cada día se queda la cifra mayor (nunca se pierden pasos). */
+    @Synchronized
+    fun importDays(c: Context, json: String) {
+        val incoming = try {
+            JSONObject(json)
+        } catch (_: Exception) {
+            return
+        }
+        val days = try {
+            JSONObject(days(c))
+        } catch (_: Exception) {
+            JSONObject()
+        }
+        for (k in incoming.keys()) {
+            val v = incoming.optInt(k, 0)
+            if (v > days.optInt(k, 0)) days.put(k, v)
+        }
+        prefs(c).edit().putString(KEY_DAYS, days.toString()).apply()
+    }
+
     // ---------------- Lecturas periódicas ----------------
 
     private fun pi(c: Context, code: Int) = PendingIntent.getBroadcast(

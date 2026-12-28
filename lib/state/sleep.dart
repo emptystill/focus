@@ -314,6 +314,36 @@ class SleepController extends ChangeNotifier {
     await _sync();
   }
 
+  /// Para la copia de seguridad.
+  String get logJson => jsonEncode([
+        for (final r in status.log)
+          {
+            'day': r.day,
+            'alarm': r.alarm.millisecondsSinceEpoch,
+            if (r.stop != null) 'stop': r.stop!.millisecondsSinceEpoch,
+            if (r.confirmed != null) 'confirmed': r.confirmed!.millisecondsSinceEpoch,
+            if (r.missed) 'missed': true,
+            'blocked': r.blocked,
+          },
+      ]);
+
+  static const backupKeys = {_kSettings, _kPending, _kPendingAt};
+
+  /// Restaurar una copia sin saltarse la espera: si relaja el horario actual,
+  /// queda pendiente 45 min. En un teléfono donde Sueño no está activado se
+  /// aplica ya (con el mismo código QR que tienes impreso).
+  Future<void> restore(String? settingsJson) async {
+    if (settingsJson == null) return;
+    final SleepSettings incoming;
+    try {
+      incoming = SleepSettings.fromJson(jsonDecode(settingsJson) as Map<String, dynamic>);
+    } catch (_) {
+      return;
+    }
+    if (incoming.code.isEmpty) return;
+    await update(incoming);
+  }
+
   /// Código nuevo (el QR anterior deja de servir). No relaja nada: se aplica ya.
   Future<void> regenerateCode() async {
     final code = newCode(), backup = newBackup();
