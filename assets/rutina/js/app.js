@@ -1,7 +1,7 @@
 (function () {
   const { generatePlan, nutrition, recommendGoal, mealPlan, LABELS, WEEKDAYS } = window.GymLogic;
   const KEY = 'mirutina_v1';
-  const APP_VERSION = 'Focus 27/12/2026'; // build.py pone aquí la fecha y hora de publicación
+  const APP_VERSION = 'Focus 28/12/2026'; // build.py pone aquí la fecha y hora de publicación
 
   // ---------- Estado ----------
   const defaults = () => ({ profile: null, swaps: {}, loads: {}, done: {}, history: [], weights: [], tab: 'perfil', day: 0, log: {}, session: null, measures: [], intake: null });
@@ -89,8 +89,8 @@
         <div class="field"><span class="label">Empiezo la semana el</span>${seg('inicio', WEEKDAYS.map((d, i) => [i, d.slice(0, 3)]), p.inicio ?? 0)}
           <span class="muted small">Los demás días se acomodan dejando los descansos entre sesiones.</span></div>
         <div class="field"><span class="label">Tiempo por sesión</span>${seg('duracion', [[30, '30 min'], [45, '45 min'], [60, '60 min'], [75, '75+ min']], p.duracion)}</div>
-        <div class="field"><span class="label">¿Dónde entrenas?</span>${seg('lugar', [['gym', 'Gimnasio'], ['mancuernas', 'Casa con mancuernas'], ['corporal', 'Sin equipo']], p.lugar)}</div>
-        <div class="field seg"><label><input type="checkbox" name="barra" ${p.barra ? 'checked' : ''}>Tengo barra de dominadas</label></div>
+        <div class="field"><span class="label">¿Dónde entrenas?</span>${seg('lugar', [['gym', 'Gimnasio'], ['mancuernas', 'Casa con mancuernas'], ['calistenia', 'Parque / calistenia'], ['corporal', 'Sin equipo']], p.lugar)}</div>
+        <div class="field seg"><label><input type="checkbox" name="barra" ${p.barra ? 'checked' : ''}>Tengo barra de dominadas</label><label><input type="checkbox" name="paralelas" ${p.paralelas ? 'checked' : ''}>Tengo paralelas para fondos</label></div>
         <div class="field"><span class="label">Actividad fuera del gym</span>${seg('actividad', [['sedentaria', 'Sedentaria (oficina)'], ['ligera', 'Ligera (de pie, caminas)'], ['activa', 'Activa (trabajo físico)']], p.actividad)}</div>
         <div class="field"><span class="label">¿Molestias o lesiones? (marca las que apliquen)</span>
           <div class="seg">
@@ -135,7 +135,7 @@
       cintura: num('cintura'), cuello: num('cuello'), cadera: num('cadera'),
       objetivo: fd.get('objetivo'), nivel: fd.get('nivel'),
       dias: Number(fd.get('dias')), inicio: Number(fd.get('inicio') || 0), duracion: Number(fd.get('duracion')),
-      lugar: fd.get('lugar'), barra: fd.get('barra') === 'on',
+      lugar: fd.get('lugar'), barra: fd.get('barra') === 'on', paralelas: fd.get('paralelas') === 'on',
       actividad: fd.get('actividad'), lesiones: fd.getAll('lesiones'),
     };
   }
@@ -157,7 +157,7 @@
     const errEl = $('#form-error');
     if (error) { errEl.textContent = error; errEl.classList.remove('hidden'); errEl.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
     const old = state.profile;
-    const planChanged = !old || ['objetivo', 'nivel', 'dias', 'duracion', 'lugar', 'barra'].some((k) => old[k] !== p[k]) || String(old.lesiones) !== String(p.lesiones);
+    const planChanged = !old || ['objetivo', 'nivel', 'dias', 'duracion', 'lugar', 'barra', 'paralelas'].some((k) => (k === 'barra' || k === 'paralelas' ? !!old[k] !== !!p[k] : old[k] !== p[k])) || String(old.lesiones) !== String(p.lesiones);
     if (planChanged) { state.swaps = {}; state.done = {}; state.day = 0; state.cycle = { startTs: Date.now(), shift: 0 }; }
     state.profile = p;
     logWeight(p.peso, false);
@@ -416,7 +416,7 @@
           ${e.rir != null ? `<span>RIR <b>${e.rir}</b></span>` : ''}
         </div>
         ${lastLine(x)}
-        ${showLoad ? `<div class="load"><label for="load-${x.id}">Peso usado (${x.eq === 'mancuernas' ? 'kg por mancuerna' : 'kg en total'})</label><input id="load-${x.id}" type="number" inputmode="decimal" step="0.5" min="0" data-action="load" data-id="${x.id}" value="${esc(load)}" placeholder="—"></div>` : ''}
+        ${showLoad ? `<div class="load"><label for="load-${x.id}">${x.eq === 'barra' || x.eq === 'paralelas' ? 'Lastre extra (kg, opcional)' : `Peso usado (${x.eq === 'mancuernas' ? 'kg por mancuerna' : 'kg en total'})`}</label><input id="load-${x.id}" type="number" inputmode="decimal" step="0.5" min="0" data-action="load" data-id="${x.id}" value="${esc(load)}" placeholder="—"></div>` : ''}
         <details>
           <summary>Cómo hacerlo</summary>
           <ol>${x.how.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>
@@ -752,7 +752,9 @@
   // state.log[ejercicio] = [{ ts, date, sets: [{ kg, reps }] }]   (solo series hechas)
   // state.session = { day, startTs, idx, sets: { hueco: [{ kg, reps, done }] } }  (entrenamiento en curso)
   // Cómo se anota el peso: mancuernas = peso de cada una; barra o máquina = total
-  const loadHint = (x) => (x.eq === 'mancuernas' ? 'Anota el peso de <b>cada mancuerna</b> (si usas dos de 10 kg, pon 10).' : 'Anota el peso <b>total</b>: barra + discos, o lo que marque la máquina.');
+  const loadHint = (x) => (x.eq === 'mancuernas' ? 'Anota el peso de <b>cada mancuerna</b> (si usas dos de 10 kg, pon 10).'
+    : x.eq === 'barra' || x.eq === 'paralelas' ? 'Solo si llevas <b>peso extra</b> (cinturón o mochila con lastre). Con tu peso corporal, déjalo vacío.'
+    : 'Anota el peso <b>total</b>: barra + discos, o lo que marque la máquina.');
   const kindOf = (e) => (e.pattern === 'metabolico' ? 'rounds' : / s$/.test(e.reps) ? 'time' : 'reps');
   const hasLoad = (e) => e.ex.eq !== 'corporal' && kindOf(e) !== 'rounds';
   const repRange = (reps) => { const m = String(reps).match(/(\d+)(?:–(\d+))?/); return m ? [Number(m[1]), Number(m[2] || m[1])] : [0, 0]; };

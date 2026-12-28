@@ -9,7 +9,7 @@
   const LABELS = {
     objetivo: { grasa: 'Perder grasa', musculo: 'Ganar músculo', fuerza: 'Ganar fuerza', salud: 'Salud y condición física' },
     nivel: { principiante: 'Principiante', intermedio: 'Intermedio', avanzado: 'Avanzado' },
-    lugar: { gym: 'Gimnasio', mancuernas: 'Casa con mancuernas', corporal: 'Sin equipo' },
+    lugar: { gym: 'Gimnasio', mancuernas: 'Casa con mancuernas', calistenia: 'Parque / calistenia', corporal: 'Sin equipo' },
   };
 
   // Plantillas de días. "patron+N" = usar la variante N del patrón (para dar variedad).
@@ -106,8 +106,12 @@
   }
 
   function allowedEquipment(p) {
-    const eq = p.lugar === 'gym' ? ['gym', 'mancuernas', 'corporal', 'barra'] : p.lugar === 'mancuernas' ? ['mancuernas', 'corporal'] : ['corporal'];
+    const eq = p.lugar === 'gym' ? ['gym', 'mancuernas', 'corporal', 'barra', 'paralelas']
+      : p.lugar === 'mancuernas' ? ['mancuernas', 'corporal']
+      : p.lugar === 'calistenia' ? ['corporal', 'barra', 'paralelas']
+      : ['corporal'];
     if (p.barra && !eq.includes('barra')) eq.push('barra');
+    if (p.paralelas && !eq.includes('paralelas')) eq.push('paralelas');
     return eq;
   }
 
@@ -118,6 +122,10 @@
     return tags;
   }
 
+  // Ejercicios de casa que no tienen sentido en un parque
+  const HOME_ONLY = ['remo_toalla', 'remo_mochila', 'press_mochila', 'curl_mochila', 'sentadilla_mochila', 'pmr_mochila',
+    'elev_laterales_botellas', 'elev_lateral_mochila', 'paseo_mochilas', 'curl_deslizante', 'fondos_banco'];
+
   function candidates(pattern, p) {
     const eq = allowedEquipment(p);
     const avoid = avoidTags(p);
@@ -126,13 +134,21 @@
     const byLevel = base.filter((e) => e.lvl <= lvl);
     let list = byLevel.length ? byLevel : base; // si no hay de tu nivel, usa la más accesible disponible
     // Si tienes equipo, no te proponemos versiones sin peso cuando hay al menos 2 opciones con carga
-    if (p.lugar !== 'corporal' && !['core', 'metabolico', 'acarreo'].includes(pattern)) {
+    if (p.lugar === 'calistenia') {
+      // En el parque no hay puertas, mesas ni mochilas cargadas
+      const outdoor = list.filter((e) => !HOME_ONLY.includes(e.id));
+      if (outdoor.length) list = outdoor;
+    } else if (p.lugar !== 'corporal' && !['core', 'metabolico', 'acarreo'].includes(pattern)) {
       const loaded = list.filter((e) => e.eq !== 'corporal');
       if (loaded.length >= 2) list = loaded;
     }
     // Los preferidos para tu objetivo van primero (manteniendo el orden de la base de datos)
     const pref = GOAL_PREF[p.objetivo] || [];
-    return [...list.filter((e) => pref.includes(e.id)), ...list.filter((e) => !pref.includes(e.id))];
+    const ordered = [...list.filter((e) => pref.includes(e.id)), ...list.filter((e) => !pref.includes(e.id))];
+    if (p.lugar !== 'calistenia') return ordered;
+    // En el parque, primero lo que usa las barras (dominadas, fondos); luego el peso corporal
+    const bars = (e) => e.eq === 'barra' || e.eq === 'paralelas';
+    return [...ordered.filter(bars), ...ordered.filter((e) => !bars(e))];
   }
 
   // Construye la lista de huecos de un día según el objetivo
@@ -183,7 +199,7 @@
       return { sets: deload ? 2 : 3, unit: 'series', reps: ['30 s', '40 s', '45 s', '30 s'][deload ? 3 : wi], rest: '60 s', restSec: 60, rir: null };
     }
     if (pattern === 'core') {
-      if (ex.id === 'elevacion_piernas' || ex.id === 'rueda') return { sets: deload ? 2 : 3, unit: 'series', reps: ['8', '10', '12', '8'][deload ? 3 : wi], rest: '60 s', restSec: 60, rir: adjRir(2) };
+      if (['elevacion_piernas', 'rueda', 'rodillas_paralelas', 'limpiaparabrisas'].includes(ex.id)) return { sets: deload ? 2 : 3, unit: 'series', reps: ['8', '10', '12', '8'][deload ? 3 : wi], rest: '60 s', restSec: 60, rir: adjRir(2) };
       const reps = ex.time
         ? (beginner ? ['20 s', '25 s', '30 s'] : ['30 s', '40 s', '45 s', '30 s'])[deload ? 3 : wi]
         : (beginner ? ['8 por lado', '10 por lado', '10 por lado'] : ['8 por lado', '10 por lado', '12 por lado', '8 por lado'])[deload ? 3 : wi];
