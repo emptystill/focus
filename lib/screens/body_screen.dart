@@ -216,6 +216,8 @@ return true;
                   pathHandlers: [AssetsPathHandler(path: '/assets/')],
                 ),
                 javaScriptEnabled: true,
+                // Los enlaces de fuera (el video de YouTube) no se abren dentro de la rutina
+                useShouldOverrideUrlLoading: true,
                 domStorageEnabled: true,
                 databaseEnabled: true,
                 mediaPlaybackRequiresUserGesture: false,
@@ -245,12 +247,33 @@ return true;
                   },
                 );
               },
+              shouldOverrideUrlLoading: (c, action) async {
+                final uri = action.request.url;
+                final outside = uri != null && (uri.scheme == 'http' || uri.scheme == 'https') && uri.host != 'appassets.androidplatform.net';
+                if (!outside) return NavigationActionPolicy.ALLOW;
+                _openOutside(uri);
+                return NavigationActionPolicy.CANCEL;
+              },
               onLoadStop: (c, url) => _readState(),
             ),
           ),
         ],
       ),
     );
+  }
+
+  /// Abre un enlace de fuera (el video del ejercicio) en una pestaña del navegador
+  /// sobre Focus: con ✕ o atrás se vuelve a la rutina.
+  Future<void> _openOutside(WebUri uri) async {
+    try {
+      if (await ChromeSafariBrowser.isAvailable()) {
+        await ChromeSafariBrowser().open(url: uri);
+        return;
+      }
+    } catch (_) {}
+    try {
+      await InAppBrowser().openUrlRequest(urlRequest: URLRequest(url: uri));
+    } catch (_) {}
   }
 
   /// Pasos de hoy encima de la rutina: toca para ver el detalle.
