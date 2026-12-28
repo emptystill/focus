@@ -132,29 +132,31 @@
     const all = tpl.slots;
     const isComp = (s) => COMPOUND.includes(baseOf(s));
     const isCore = (s) => baseOf(s) === 'core';
+    // Siempre hay abdomen; cada día de la semana usa una variante distinta
+    const coreSlot = `core+${di}`;
     if (p.objetivo === 'fuerza') {
       const n = Math.max(3, maxSlots - 1); // menos ejercicios: los descansos son largos
       const main = [...all.filter(isComp), ...all.filter((s) => !isComp(s) && !isCore(s))].slice(0, n - 1);
-      return [...main, all.find(isCore) || 'core'];
+      return [...main, coreSlot];
     }
     if (p.objetivo === 'musculo') {
       const iso = tpl.type === 'upper' ? 'pecho_aisl' : tpl.type === 'lower' ? 'cuad_aisl' : di % 2 ? 'cuad_aisl' : 'pecho_aisl';
       const comps = all.filter(isComp).slice(0, 3);
-      const rest = all.filter((s) => !comps.includes(s));
+      const rest = all.filter((s) => !comps.includes(s) && !isCore(s));
       const n = Math.min(p.nivel === 'principiante' ? 6 : 8, maxSlots + (p.duracion >= 60 ? 1 : 0));
-      return [...comps, iso, ...rest].slice(0, n);
+      return [...[...comps, iso, ...rest].slice(0, n - 1), coreSlot];
     }
     if (p.objetivo === 'grasa') {
       // Superseries: caben más ejercicios en el mismo tiempo
       const n = Math.min(7, maxSlots + 1);
       const slots = all.filter((s) => !isCore(s)).slice(0, n - 1);
-      slots.push(all.find(isCore) || 'core');
+      slots.push(coreSlot);
       if (p.duracion >= 45) slots.push('metabolico');
       return slots;
     }
     // salud: básicos + acarreo + core
     const main = all.filter((s) => !isCore(s)).slice(0, Math.max(2, maxSlots - 2));
-    return [...main, 'acarreo', all.find(isCore) || 'core'];
+    return [...main, 'acarreo', coreSlot];
   }
 
   function scheme(p, pattern, ex, role, cycle) {

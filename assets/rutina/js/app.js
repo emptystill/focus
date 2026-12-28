@@ -1,7 +1,7 @@
 (function () {
   const { generatePlan, nutrition, recommendGoal, mealPlan, LABELS } = window.GymLogic;
   const KEY = 'mirutina_v1';
-  const APP_VERSION = 'Focus 23/12/2026'; // build.py pone aquí la fecha y hora de publicación
+  const APP_VERSION = 'Focus 27/12/2026'; // build.py pone aquí la fecha y hora de publicación
 
   // ---------- Estado ----------
   const defaults = () => ({ profile: null, swaps: {}, loads: {}, done: {}, history: [], weights: [], tab: 'perfil', day: 0, log: {}, session: null, measures: [], intake: null });
