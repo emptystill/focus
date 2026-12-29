@@ -15,6 +15,7 @@ import 'sos_screen.dart';
 import 'update_sheet.dart';
 import 'wake_screen.dart';
 import 'weekly_screen.dart';
+import '../services/sync_service.dart';
 
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key, required this.state});
@@ -79,12 +80,15 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState lifecycle) {
     // En Windows, minimizar la ventana es "hidden".
     if (lifecycle == AppLifecycleState.paused || lifecycle == AppLifecycleState.hidden) {
+      // El teléfono principal manda lo último al salir de Focus.
+      if (_pausedAt == null && state.sync.role == SyncRole.sender) state.sync.run();
       _pausedAt ??= DateTime.now();
     } else if (lifecycle == AppLifecycleState.resumed) {
       state.refreshStatus();
       state.refreshInsights();
       state.sleep.refresh();
       state.steps.refresh();
+      state.sync.run();
       final pausedAt = _pausedAt;
       _pausedAt = null;
       if (state.appLockEnabled && state.blocker.canLock && pausedAt != null && DateTime.now().difference(pausedAt) > _relockAfter) {

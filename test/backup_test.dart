@@ -91,4 +91,29 @@ void main() {
     expect(AppState.inspectBackup('no es json'), isNull);
     expect(await state.restoreBackup('{"app":"otra"}'), isFalse);
   });
+
+  test('sincronizar: no viajan los datos del emparejamiento y se conservan los ajustes propios', () async {
+    SharedPreferences.setMockInitialValues({});
+    final state = await AppState.create();
+    addTearDown(state.dispose);
+
+    await state.setReasons(['Del principal']);
+    await state.addKeyword('palabraa');
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('sync_key', 'secreto');
+    final backup = await state.exportBackup();
+    expect(backup, isNot(contains('sync_key')));
+    expect(backup, isNot(contains('secreto')));
+
+    // En el dispositivo que recibe: un ajuste solo suyo y otra palabra
+    await prefs.setString('solo_del_pc', 'sí');
+    await state.addKeyword('palabrab');
+    await state.setReasons(['Local']);
+
+    expect(await state.restoreBackup(backup, keepMissing: true), isTrue);
+    expect(state.reasons, ['Del principal']);
+    expect(prefs.getString('solo_del_pc'), 'sí');
+    expect(prefs.getString('sync_key'), 'secreto');
+    expect(state.customKeywords, containsAll(['palabraa', 'palabrab']));
+  });
 }

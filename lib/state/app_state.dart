@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show Directory, Platform;
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -9,6 +10,7 @@ import '../data/milestones.dart';
 import '../data/quotes.dart';
 import '../services/blocker_service.dart';
 import '../services/guard_alerts.dart';
+import '../services/sync_service.dart';
 import '../services/updater.dart';
 import 'body.dart';
 import 'focus_controller.dart';
@@ -77,6 +79,24 @@ class AppState extends ChangeNotifier {
   AppState._(this._prefs, this.blocker) : focus = FocusController(_prefs, blocker) {
     steps = StepsController(_prefs, blocker);
     sleep = SleepController(_prefs, blocker, onSchedule: (bed, wake) => unawaited(setNightSchedule(bed, wake)));
+    sync = SyncService(
+      PrefsSyncStore(_prefs),
+      export: exportBackup,
+      apply: (json) => restoreBackup(json, keepMissing: true),
+      storeDir: _syncDir(),
+    );
+  }
+
+  /// Sincronización por Wi‑Fi con el PC y los otros teléfonos.
+  late final SyncService sync;
+
+  static Directory? _syncDir() {
+    if (kIsWeb) return null;
+    if (Platform.isWindows) {
+      final base = Platform.environment['APPDATA'];
+      return base == null ? null : Directory('$base${Platform.pathSeparator}Focus');
+    }
+    return null;
   }
 
   /// Pasos del día con el contador del teléfono (Android).
@@ -130,6 +150,7 @@ class AppState extends ChangeNotifier {
     unawaited(state.sleep.start());
     unawaited(state.steps.refresh());
     unawaited(state._autoCheckUpdates());
+    unawaited(state.sync.start());
     unawaited(state.blocker.setUpdateCheck(state.autoUpdateCheck));
     // En Windows Focus vive días en la bandeja: se vuelve a mirar cada tanto.
     state._updateTimer = Timer.periodic(const Duration(hours: 1), (_) => state._autoCheckUpdates());
@@ -385,6 +406,7 @@ class AppState extends ChangeNotifier {
     _ticker?.cancel();
     _updateTimer?.cancel();
     focus.dispose();
+    sync.dispose();
     sleep.dispose();
     steps.dispose();
     clock.dispose();
@@ -735,6 +757,9 @@ class AppState extends ChangeNotifier {
   Future<String?> Function()? exportRutina;
   Future<bool> Function(String data)? importRutina;
 
+  /// Mi Rutina recibida (copia o sincronización) antes de que cargara la pestaña Cuerpo.
+  String? pendingRutina;
+
   // ---------------- Copia de seguridad ----------------
 
   static const _kLastBackup = 'last_backup';
@@ -752,6 +777,9 @@ class AppState extends ChangeNotifier {
     _kUpdateNotified,
   };
 
+  /// Claves de este dispositivo que ni se copian ni se restauran.
+  static bool _local(String k) => _notRestored.contains(k) || SyncService.isLocalKey(k);
+
   /// Se guardan en la copia pero se restauran aparte, con sus propias reglas.
   static const _restoredApart = SleepController.backupKeys;
 
@@ -764,7 +792,7 @@ class AppState extends ChangeNotifier {
   Future<String> exportBackup() async {
     final prefs = <String, Object>{};
     for (final k in _prefs.getKeys()) {
-      if (_notRestored.contains(k)) continue;
+      if (_local(k)) continue;
       final v = _prefs.get(k);
       if (v is String) prefs[k] = {'s': v};
       if (v is int) prefs[k] = {'i': v};
@@ -813,8 +841,9 @@ class AppState extends ChangeNotifier {
 
   /// Restaura una copia. Nunca baja la protección: las palabras clave, los dominios
   /// y las apps bloqueadas se suman a los actuales, no se reemplazan.
-  /// Devuelve false si la copia no es válida.
-  Future<bool> restoreBackup(String json) async {
+  /// Con [keepMissing] (sincronización) se conservan los ajustes que la copia no trae,
+  /// como los propios del PC. Devuelve false si la copia no es válida.
+  Future<bool> restoreBackup(String json, {bool keepMissing = false}) async {
     final Map<String, dynamic> data;
     try {
       data = jsonDecode(json) as Map<String, dynamic>;
@@ -828,11 +857,13 @@ class AppState extends ChangeNotifier {
     final keepDomains = {...customDomains};
     final keepApps = Map.of(blockedApps);
 
-    for (final k in _prefs.getKeys().toList()) {
-      if (!_notRestored.contains(k) && !_restoredApart.contains(k)) await _prefs.remove(k);
+    if (!keepMissing) {
+      for (final k in _prefs.getKeys().toList()) {
+        if (!_local(k) && !_restoredApart.contains(k)) await _prefs.remove(k);
+      }
     }
     for (final e in incoming.entries) {
-      if (_notRestored.contains(e.key) || _restoredApart.contains(e.key) || e.value is! Map) continue;
+      if (_local(e.key) || _restoredApart.contains(e.key) || e.value is! Map) continue;
       final v = e.value as Map<String, dynamic>;
       if (v.containsKey('s')) await _prefs.setString(e.key, v['s'] as String);
       if (v.containsKey('i')) await _prefs.setInt(e.key, (v['i'] as num).toInt());
@@ -859,10 +890,19 @@ class AppState extends ChangeNotifier {
     }
 
     final rutina = data['rutina'];
-    if (rutina is String) {
-      try {
-        await importRutina?.call(rutina);
-      } catch (_) {}
+    // Al sincronizar, Mi Rutina solo se importa si cambió (importarla recarga la pestaña Cuerpo).
+    final rutinaHash = rutina is String ? SyncService.hashOf(rutina) : null;
+    if (rutina is String && !(keepMissing && rutinaHash == _prefs.getString(SyncService.kRutinaHash))) {
+      if (keepMissing) await _prefs.setString(SyncService.kRutinaHash, rutinaHash!);
+      // Si la pestaña Cuerpo aún no cargó, se aplica en cuanto cargue.
+      final import = importRutina;
+      var done = false;
+      if (import != null) {
+        try {
+          done = await import(rutina);
+        } catch (_) {}
+      }
+      if (!done) pendingRutina = rutina;
     }
 
     await blocker.setCustomDomains(customDomains);

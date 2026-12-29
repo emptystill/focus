@@ -4,7 +4,7 @@
 ; Resultado: dist\Focus-Setup-<versión>.exe
 
 #define AppName "Focus"
-#define AppVersion "0.11.2"
+#define AppVersion "0.12.0"
 #define AppExe "focus_app.exe"
 #define BuildDir "..\build\windows\x64\runner\Release"
 
@@ -48,6 +48,9 @@ Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExe}"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
 
 [Run]
+; Sincronizar con los teléfonos por Wi-Fi: permite conexiones a Focus solo desde la red local.
+Filename: "netsh.exe"; Parameters: "advfirewall firewall delete rule name=""Focus (sincronizar)"""; Flags: runhidden waituntilterminated
+Filename: "netsh.exe"; Parameters: "advfirewall firewall add rule name=""Focus (sincronizar)"" dir=in action=allow program=""{app}\{#AppExe}"" remoteip=localsubnet profile=any enable=yes"; Flags: runhidden waituntilterminated
 Filename: "{app}\{#AppExe}"; Description: "Abrir Focus"; Flags: nowait postinstall skipifsilent runasoriginaluser
 ; Actualización desde la app (instalación silenciosa): vuelve a abrir Focus al terminar.
 Filename: "{app}\{#AppExe}"; Flags: nowait runasoriginaluser; Check: WizardSilent
@@ -55,6 +58,8 @@ Filename: "{app}\{#AppExe}"; Flags: nowait runasoriginaluser; Check: WizardSilen
 [UninstallRun]
 ; Quita Focus Guard (solo llega aquí con la protección apagada; ver InitializeUninstall).
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\data\flutter_assets\assets\windows\uninstall.ps1"""; Flags: runhidden waituntilterminated; RunOnceId: "RemoveGuard"
+; Quita la regla del cortafuegos de la sincronización.
+Filename: "netsh.exe"; Parameters: "advfirewall firewall delete rule name=""Focus (sincronizar)"""; Flags: runhidden waituntilterminated; RunOnceId: "RemoveSyncFirewall"
 ; Quita el inicio automático con Windows.
 Filename: "reg.exe"; Parameters: "delete HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v Focus /f"; Flags: runhidden waituntilterminated; RunOnceId: "RemoveAutostart"
 

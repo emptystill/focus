@@ -254,7 +254,15 @@ return true;
                 _openOutside(uri);
                 return NavigationActionPolicy.CANCEL;
               },
-              onLoadStop: (c, url) => _readState(),
+              onLoadStop: (c, url) async {
+                // Mi Rutina que llegó (sincronización o copia) antes de que cargara esta pestaña
+                final pending = widget.state.pendingRutina;
+                if (pending != null && await _importRutina(pending)) {
+                  widget.state.pendingRutina = null; // la importación recarga la página
+                  return;
+                }
+                await _readState();
+              },
             ),
           ),
         ],

@@ -5,6 +5,7 @@ import '../state/app_state.dart';
 import '../utils/format.dart';
 import '../version.dart';
 import 'update_sheet.dart';
+import 'sync_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key, required this.state});
@@ -108,6 +109,26 @@ class SettingsScreen extends StatelessWidget {
               if (DesktopShell.isDesktop) ...[
                 _section(theme, 'Windows'),
                 const Card(child: _StartupTile()),
+                const SizedBox(height: 16),
+              ],
+              if (state.blocker.canProtect) ...[
+                _section(theme, 'Sincronizar'),
+                Card(
+                  child: ListenableBuilder(
+                    listenable: state.sync,
+                    builder: (context, _) => ListTile(
+                      leading: const Icon(Icons.devices),
+                      title: const Text('Sincronizar dispositivos'),
+                      subtitle: Text(state.sync.paired
+                          ? 'Activa · último contacto ${SyncScreen.ago(state.sync.lastContact)}'
+                          : 'Tu progreso del teléfono principal en el PC y en tus otros teléfonos, por Wi‑Fi.'),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(builder: (_) => SyncScreen(state: state)),
+                      ),
+                    ),
+                  ),
+                ),
                 const SizedBox(height: 16),
               ],
               _section(theme, 'Copia de seguridad'),
